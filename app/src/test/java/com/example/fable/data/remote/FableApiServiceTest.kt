@@ -330,6 +330,25 @@ class FableApiServiceTest {
         assertEquals("0", request.url.queryParameter("offset"))
     }
 
+    @Test
+    fun baseUrlProviderRoutesSubsequentRequestsToUpdatedHost() = runTest {
+        var currentBaseUrl = "https://initial.fable.test/api/v1/"
+        val recorder = JsonResponseInterceptor(
+            body = """{"status":"healthy","database":"connected","timestamp_utc":"2026-11-07T12:45:16Z"}"""
+        )
+        val service = FableApiService(
+            baseUrlProvider = { currentBaseUrl },
+            client = OkHttpClient.Builder().addInterceptor(recorder).build()
+        )
+
+        service.fetchHealth()
+        currentBaseUrl = "https://tunnel.trycloudflare.com/api/v1/"
+        service.fetchHealth()
+
+        val hosts = recorder.requests.map { it.url.host }
+        assertEquals(listOf("initial.fable.test", "tunnel.trycloudflare.com"), hosts)
+    }
+
     private fun service(interceptor: JsonResponseInterceptor) = FableApiService(
         baseUrl = "https://fable.test/api/v1/",
         client = OkHttpClient.Builder().addInterceptor(interceptor).build()

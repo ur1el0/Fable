@@ -306,6 +306,10 @@ class RoomStoryRepositoryGutenbergIntegrationTest {
         override suspend fun getStories(storyIds: List<String>): List<StoryEntity> =
             storyIds.mapNotNull(storiesState.value::get)
 
+        override suspend fun countStories(): Int = storiesState.value.size
+
+        override suspend fun countChapters(): Int = chaptersState.value.values.sumOf { it.size }
+
         override suspend fun upsertStories(stories: List<StoryEntity>) {
             storiesState.value = storiesState.value.toMutableMap().apply {
                 stories.forEach { put(it.id, it) }

@@ -20,6 +20,12 @@ interface StoryDao {
     @Query("SELECT * FROM stories WHERE id IN (:storyIds)")
     suspend fun getStories(storyIds: List<String>): List<StoryEntity>
 
+    @Query("SELECT COUNT(*) FROM stories")
+    suspend fun countStories(): Int
+
+    @Query("SELECT COUNT(*) FROM chapters")
+    suspend fun countChapters(): Int
+
     @Upsert
     suspend fun upsertStories(stories: List<StoryEntity>)
 
