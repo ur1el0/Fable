@@ -1,107 +1,82 @@
-# Fable - Operational Playbooks & Engineering Commands
+# Fable Android — Operational Playbooks & Engineering Commands
 
-This document contains standard commands, development workflows, and operational playbooks across the Fable Android ecosystem (Kotlin, Jetpack Compose, Room, WorkManager, Gradle).
+Standard build, verification, ADB, Room inspection, and wireless tunnel commands for `fable-android`.
 
 ---
 
 ## 1. Gradle Build & Quality Commands
 
-Always run Gradle commands via the project root wrapper (`./gradlew`).
+Always run Gradle commands via the project root wrapper (`./gradlew`) inside `fable-android/`:
 
-### Compiling & Assembling
+- **Unit Tests (JVM):**
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+- **Static Analysis & Lint:**
+  ```bash
+  ./gradlew lintDebug
+  ```
 - **Compile Debug APK:**
   ```bash
   ./gradlew assembleDebug
   ```
-- **Compile Release APK:**
+- **Compile Release APK (requires HTTPS release API URL):**
   ```bash
-  ./gradlew assembleRelease
+  ./gradlew assembleRelease -PfableReleaseApiBaseUrl=https://your-host.example/api/v1/
   ```
-- **Clean Build Artifacts:**
-  ```bash
-  ./gradlew clean
-  ```
-
-### Testing & Verification
-- **Run Unit Tests (JVM):**
-  ```bash
-  ./gradlew testDebugUnitTest
-  ```
-- **Run Static Analysis & Lint Checks:**
-  ```bash
-  ./gradlew lintDebug
-  ```
-- **Run Connected Instrumented Tests (Requires connected emulator or device):**
+- **Connected Instrumented Tests (requires connected emulator or device):**
   ```bash
   ./gradlew connectedDebugAndroidTest
   ```
 
 ---
 
-## 2. ADB Device Management & Debugging Playbook
+## 2. Wireless Backend & Cloudflare Tunnel (Host-Side)
 
-### Device Inspection & APK Deployment
-1. **List Connected Devices:**
-   ```bash
-   adb devices
-   ```
-2. **Install Debug APK directly:**
-   ```bash
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
-3. **Launch MainActivity:**
-   ```bash
-   adb shell am start -n com.example.fable/.MainActivity
-   ```
-4. **Kill & Reset App State (Simulate Fresh Install):**
-   ```bash
-   adb shell pm clear com.example.fable
-   ```
+The Android app does **not** run a tunnel daemon on the phone. Start the shared backend + Cloudflare HTTPS tunnel from the sibling `fable-ios` repo:
 
-### Real-Time Logcat Monitoring
-Filter logs specifically for Fable subsystem tags and fatal runtime exceptions:
 ```bash
-adb logcat -v time -s Fable:V FableExtractor:D FableDownload:D AndroidRuntime:E
+cd ../fable-ios
+./scripts/start_wireless_server.sh
 ```
+
+- Prints both the **Home Wi-Fi / Hotspot LAN URL** (`http://<LAN_IP>:8001/api/v1`) and the **Public HTTPS Tunnel URL** (`https://*.trycloudflare.com/api/v1`).
+- **Debug builds:** Can connect to either the LAN HTTP URL (via `app/src/debug/AndroidManifest.xml`) or the HTTPS tunnel URL.
+- **Release builds:** Require an HTTPS URL (`usesCleartextTraffic="false"`).
 
 ---
 
-## 3. Room Database Inspection Playbook
+## 3. ADB Device Management & Debugging
 
-### Inspecting Local SQLite Database from Device
-Pull the internal database file to the host machine for inspection with `sqlite3`:
+- **List Connected Devices:** `adb devices`
+- **Install Debug APK:** `adb install -r app/build/outputs/apk/debug/app-debug.apk`
+- **Launch MainActivity:** `adb shell am start -n com.example.fable/.MainActivity`
+- **Reset App State:** `adb shell pm clear com.example.fable`
+- **Logcat Monitoring (never log tokens/PII):**
+  ```bash
+  adb logcat -v time -s Fable:V AndroidRuntime:E
+  ```
+
+---
+
+## 4. Room Database Inspection
+
+Exported schemas live in `app/schemas/com.example.fable.data.local.FableDatabase/`. Never inspect or commit production/user PII dumps. For local debug verification:
+
 ```bash
 adb exec-out run-as com.example.fable cat databases/fable.db > /tmp/fable_debug.db
 sqlite3 /tmp/fable_debug.db ".tables"
-sqlite3 /tmp/fable_debug.db "SELECT id, title, source FROM books;"
+sqlite3 /tmp/fable_debug.db "SELECT id, title, sourceProvider, contentFormat FROM stories LIMIT 10;"
 ```
 
-### Exporting Room Schema
-When modifying Room entities, ensure the schema JSON is exported to `app/schemas/` to track migration history.
-
----
-
-## 4. WorkManager Background Job Diagnostics
-
-### Inspecting WorkManager Internal State
-Dump scheduled WorkManager tasks to terminal:
-```bash
-adb shell dumpsys jobscheduler | grep com.example.fable
-```
-
-### Triggering Immediate WorkManager Execution
-Force an enqueued download worker to execute immediately regardless of constraints:
-```bash
-adb shell cmd jobscheduler run -f com.example.fable <JOB_ID>
-```
+Active Room tables (`FableDatabase` v3): `stories`, `chapters`, `shelf_states`, `reading_sessions`, `reading_stats`.
 
 ---
 
 ## 5. Pre-Push Verification Checklist
 
-Execute this verification matrix before pushing any feature branch or opening a Pull Request:
-1. **Unit Test Matrix:** `./gradlew testDebugUnitTest` (Must pass 100% with zero regressions).
-2. **Static Analysis:** `./gradlew lintDebug` (Zero high-priority errors or warnings).
-3. **Compilation Check:** `./gradlew assembleDebug` (Build finishes successfully).
-4. **Git Cleanliness:** `git status` confirms no untracked `.apk`, `.aab`, `local.properties`, or `.hprof` heap dumps.
-
+Before pushing any feature branch or preparing a PR:
+1. `./gradlew testDebugUnitTest` passes 100%.
+2. `./gradlew lintDebug` passes with zero errors and no new high-priority warnings.
+3. `./gradlew assembleDebug` succeeds.
+4. `git status` confirms no untracked `.apk`, `.aab`, `local.properties`, `.env`, or `.db` files.

@@ -2,76 +2,47 @@
 
 ## Product Intent
 
-Fable Android is the native Kotlin and Jetpack Compose client for the shared Fable product. It supports story discovery, reading, a personal shelf, accounts, and community publishing while retaining locally cached stories, chapters, and reading state on the device.
+Fable Android is the native Kotlin and Jetpack Compose client for the shared Fable product. It provides full feature parity with `fable-ios` for discovery, reading, audio narration, annotations, shelf sync, writing, and account management while staying fast and memory-safe on low-end Android devices (`minSdk = 24`, 2–3 GB RAM).
 
-Android and iOS use the shared Fable FastAPI service for catalogs, provider integrations, accounts, publishing, and cross-device shelf and reading-stat synchronization. Android must not duplicate provider scraping or backend business logic.
+Android and iOS share the Fable FastAPI service (`fable-ios/backend`) for catalogs, provider integrations, authentication, publishing, and cross-device shelf and reading-stat synchronization.
 
 ## Audience
 
-- Readers who want to discover and read curated prose and manga.
-- Readers who need previously cached stories and chapters to remain available offline.
-- Writers who create an account and publish stories through Fable.
+- Readers discovering and reading curated prose and manga (including on budget Android hardware).
+- Readers who need previously cached stories, chapters, and highlights available offline.
+- Writers who create an account, draft manuscripts, and publish or manage stories on Fable.
 
 ## Product Requirements
 
-### Discovery and story details
+### Discovery, Providers, and Catalogs
+- Support Fable Originals, Project Gutenberg, Standard Ebooks, and MangaDex catalogs via the shared FastAPI API.
+- Support `GenreDetailScreen` (genre follow toggle + All/Popular/Editor's Pick/Quick Reads filters) and `AuthorDetailScreen` (writer biography/works discovery).
+- Cache catalog metadata in Room so previously fetched stories remain accessible when network refreshes fail.
+- Hydrate chapter bodies on demand and preserve existing cached chapter content on partial or failed refreshes.
 
-- Present the Fable catalog and provider-backed discovery through the shared API.
-- Support the provider and content-format identifiers defined by the backend contract.
-- Keep catalog metadata in Room so previously fetched stories remain available when refreshes fail.
-- Fetch chapter content on demand. Catalog searches must not download full chapter bodies.
-- Preserve already cached chapter content when a partial response or provider failure contains less data.
+### Prose Reader, Audio Narration & Ergonomics
+- Support Scroll and Paginated (tap-to-turn) layouts, 4 font styles (`Serif`, `Sans`, `Rounded`, `Mono`), `80%–150%` font scaling, 6 reading themes (`White`, `Paper`, `Sepia`, `Charcoal`, `Midnight`, `OLED`), and 3 line spacings, persisted locally.
+- Provide native `TextToSpeech` narration (`0.75x–1.75x` playback speed, offline-first voice picker, spoken passage highlighting, `AudioManager` ducking, and `MediaSession` lock-screen/notification controls) with lazy initialization and deterministic `shutdown()` cleanup.
+- Provide per-window screen brightness adjustment inside Display Options without extra permissions.
+- Track adaptive reading velocity (WPM EMA) and estimated minutes remaining (`PacingEngine`).
+- Support background-threaded in-book search across cached chapters with snippet previews and jump-to-passage.
+- Support Room-persisted paragraph highlights and marginalia notes (`annotations`), Markdown export, and `Canvas`-rendered Quote Card sharing/saving.
 
-### Reader
+### Manga Reader (Low-RAM Safe)
+- Provide a dedicated lazy `MangaReaderScreen` supporting Webtoon vertical scroll, Paged LTR, and Manga RTL modes, 3-zone tap navigation, page scrubber, pinch-to-zoom, night ink-invert filter, chapter selector, and official licensed release browser handoff.
+- Render strictly one panel per lazy item with bounded Coil memory/disk caching (`RGB_565` and disabled crossfade on low-RAM devices).
 
-- Support the implemented scroll and paginated layouts, reader themes, font choices, font scaling, and line-spacing settings.
-- Persist reader preferences locally.
-- Restore reading position and load missing chapters on demand.
-- Persist fetched chapters and reading progress locally so cached content can be reopened offline.
-- Support chapter navigation for prose and provider-supplied image pages where available.
+### Library, Shelf, Settings & Diagnostics
+- Show cached stories scoped by `ownerId` (`guest` when signed out), supporting bookmarks, progress, completion, and auto-archive completed toggle.
+- Reconcile local shelf changes and reading-session outbox records with the shared backend when signed in.
+- Provide `SettingsScreen`: App Theme override (`System` / `Light` / `Dark`), default reader settings, haptic feedback toggle, Coil image cache usage + clear cache, runtime Backend Server URL switcher (LAN HTTP in debug, HTTPS Cloudflare tunnel / Render Cloud in all builds), and live runtime health diagnostics (`/api/v1/health` latency, server URL, Room counts, cache size).
 
-### Library and shelf
+### Accounts & Writer's Studio
+- Support registration, sign-in, password reset, profile editing (with avatar glyph selection and profile sharing), sign-out, and permanent account deletion (`DELETE /auth/me`).
+- Support autosaved local Writer drafts (title, genre, chapter title, synopsis, manuscript), story publishing, Published confirmation sheet, and editing/deleting published stories (`PATCH`/`DELETE /stories/{id}`).
 
-- Show locally cached stories and their reading state.
-- Support bookmark, completion, progress, and last-read chapter state.
-- Keep shelf state scoped by account, with a guest scope when signed out.
-- Reconcile local shelf changes with the shared backend when signed in without discarding local data on a failed request.
-
-### Accounts and publishing
-
-- Support registration, sign-in, profile updates, password reset, and sign-out through the shared API.
-- Require an authenticated account to publish stories.
-- Show account-published stories and surface API failures as recoverable UI state.
-- Keep credentials and account state behind the data layer; presentation code must not call network endpoints directly.
-
-### Reading statistics
-
-- Record reading sessions locally before attempting synchronization.
-- Retry pending session synchronization on a later app-driven sync opportunity.
-- Cache account reading statistics locally for display when available.
-
-## Offline and Network Boundaries
-
-- Room is the source of truth for story and chapter content already cached on the device, reader preferences, and locally recorded reading state.
-- Remote catalog discovery, uncached chapters, authentication, publishing, and cross-device synchronization require network access.
-- Offline support does not imply that uncached provider content is available without a connection.
-- A provider outage must not erase cached stories, cached chapters, or pending local reading state.
-- The emulator debug URL is not a physical-device URL. Physical-device testing must use a reachable LAN or deployed API endpoint; production endpoints must use HTTPS.
-
-## Quality Requirements
-
-- Keep presentation, domain contracts, and data implementations separated.
-- Expose immutable UI state and keep database/network work off the main thread.
-- Cover API contracts, mapping, repository reconciliation, reader progress, and account state with deterministic tests.
-- Run instrumentation tests on an emulator or device before claiming runtime validation. Compilation alone is not runtime validation.
-- Do not claim a release-ready offline experience until cached-content behavior has been exercised with networking disabled on a device.
-
-## Explicitly Deferred
-
-These items belong to a future product decision, not the current Android implementation plan:
-
-- Android-side website scraping, source plugins, or provider-specific extraction.
-- A WorkManager batch-download queue or a separate chapter-file storage pipeline.
-- Cloud backup beyond the existing shared account and synchronization contracts.
-- New formats or integrations not present in the shared product/API contract.
-
+## Explicit Non-Goals (Current Scope)
+- **No On-Device Tunnel Daemon:** `cloudflared` runs on the developer host (`fable-ios/scripts/start_wireless_server.sh`), never inside the Android app.
+- **No Production Test Bundling:** Never embed unit/contract test runners into release APKs for diagnostics.
+- **No Client-Side Website Scraping or WorkManager Batch Queues:** Deferred per ADR 009/010.
+- **No GPU Blur Effects:** Never use `Modifier.blur()` in UI chrome.
