@@ -48,15 +48,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fable.domain.audio.AudioNarrator
 import com.example.fable.domain.model.Chapter
 import com.example.fable.domain.model.ContentFormat
+import com.example.fable.domain.model.HighlightColor
 import com.example.fable.domain.model.NarratorRate
 import com.example.fable.domain.model.NarratorState
 import com.example.fable.domain.model.ReaderLayout
 import com.example.fable.domain.model.ReaderPreferences
 import com.example.fable.domain.model.Story
+import com.example.fable.domain.model.StoryAnnotation
 import com.example.fable.domain.reading.PacingEngine
 import com.example.fable.domain.reading.ReaderPagePacker
+import com.example.fable.domain.reading.ReaderPassageMatcher
 import com.example.fable.domain.reading.ReaderProgressMapper
+import com.example.fable.ui.screens.components.AnnotationEditorSheet
+import com.example.fable.ui.screens.components.AnnotationsListSheet
 import com.example.fable.ui.screens.components.ContinuousChapterList
+import com.example.fable.ui.screens.components.InBookSearchSheet
+import com.example.fable.ui.screens.components.QuoteCardShareSheet
 import com.example.fable.ui.screens.components.VoiceSelectionSheet
 import com.example.fable.ui.screens.components.highlightSpokenText
 import com.example.fable.ui.theme.readerPalette
@@ -69,6 +76,22 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private data class AnnotationEditorDraft(
+    val existingId: String?,
+    val chapterNumber: Int,
+    val paragraphIndex: Int,
+    val selectedText: String,
+    val note: String,
+    val color: HighlightColor
+)
+
+private data class QuoteCardPayload(
+    val quoteText: String,
+    val chapterNumber: Int?,
+    val note: String?,
+    val color: HighlightColor
+)
 
 @Composable
 fun StoryReaderScreen(
@@ -85,7 +108,18 @@ fun StoryReaderScreen(
     onResetReaderPreferences: () -> Unit,
     modifier: Modifier = Modifier,
     onEnsureChapterLoaded: (Int) -> Unit = {},
-    audioNarrator: AudioNarrator? = null
+    audioNarrator: AudioNarrator? = null,
+    annotations: List<StoryAnnotation> = emptyList(),
+    onSaveAnnotation: (
+        storyId: String,
+        chapterNumber: Int,
+        paragraphIndex: Int,
+        selectedText: String,
+        note: String,
+        color: HighlightColor,
+        existingId: String?
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteAnnotation: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -96,6 +130,10 @@ fun StoryReaderScreen(
     var isChromeVisible by rememberSaveable(story.id) { mutableStateOf(true) }
     var isDisplayOptionsOpen by rememberSaveable { mutableStateOf(false) }
     var isVoiceSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isSearchSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var isAnnotationsListOpen by rememberSaveable { mutableStateOf(false) }
+    var editingDraft by remember(story.id) { mutableStateOf<AnnotationEditorDraft?>(null) }
+    var quoteCardTarget by remember(story.id) { mutableStateOf<QuoteCardPayload?>(null) }
     var customBrightness by remember(story.id) { mutableStateOf<Float?>(null) }
     var visibleChapterNumber by remember(story.id) { mutableIntStateOf(chapterNumber) }
     val continuousListState = rememberLazyListState()
@@ -128,7 +166,8 @@ fun StoryReaderScreen(
         .replace("\r\n", "\n")
         .replace('\r', '\n')
     val palette = readerPalette(readerPreferences.theme)
-    val showAudioControls = audioNarrator != null && story.contentFormat != ContentFormat.MANGA
+    val isProseStory = story.contentFormat != ContentFormat.MANGA
+    val showAudioControls = audioNarrator != null && isProseStory
 
     val activeRemainingWords = remember(activeChapterContent, story.progressPercent, story.contentFormat) {
         if (story.contentFormat == ContentFormat.MANGA || activeChapterContent.isBlank()) {
@@ -194,6 +233,20 @@ fun StoryReaderScreen(
             (narratorState.isPlaying || narratorState.isPaused)
     }
 
+    fun openParagraphAnnotation(chapNumber: Int, paraIndex: Int, paraText: String) {
+        val existing = annotations.firstOrNull {
+            it.chapterNumber == chapNumber && it.paragraphIndex == paraIndex
+        }
+        editingDraft = AnnotationEditorDraft(
+            existingId = existing?.id,
+            chapterNumber = chapNumber,
+            paragraphIndex = paraIndex,
+            selectedText = existing?.selectedText ?: paraText,
+            note = existing?.note.orEmpty(),
+            color = existing?.color ?: HighlightColor.TERRACOTTA
+        )
+    }
+
     Box(modifier.fillMaxSize().background(palette.background)) {
         key(story.id, if (readerPreferences.layout == ReaderLayout.PAGINATED) chapterNumber else 0) {
             ReaderChapterContent(
@@ -213,6 +266,8 @@ fun StoryReaderScreen(
                 pacingEngine = pacingEngine,
                 highlightedChapterNumber = activeSpokenChapter,
                 highlightedCharRange = activeSpokenRange,
+                annotations = annotations,
+                onParagraphLongPress = ::openParagraphAnnotation,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = if (errorMessage == null) 64.dp else 104.dp, bottom = 80.dp)
@@ -253,7 +308,11 @@ fun StoryReaderScreen(
                 val nextRate = NarratorRate.nextPreset(narratorState.playbackRate)
                 audioNarrator?.setPlaybackRate(nextRate)
             },
-            onStopNarration = { audioNarrator?.stop() }
+            onStopNarration = { audioNarrator?.stop() },
+            showSearchAndAnnotations = isProseStory,
+            annotationCount = annotations.size,
+            onOpenSearch = { isSearchSheetOpen = true },
+            onOpenAnnotations = { isAnnotationsListOpen = true }
         )
     }
 
@@ -264,7 +323,7 @@ fun StoryReaderScreen(
             ?: "System Default"
         ReaderDisplayOptionsSheet(
             preferences = readerPreferences,
-            showLayoutOptions = story.contentFormat != ContentFormat.MANGA,
+            showLayoutOptions = isProseStory,
             onPreferencesChanged = onReaderPreferencesChanged,
             onReset = onResetReaderPreferences,
             onDismiss = { isDisplayOptionsOpen = false },
@@ -296,6 +355,102 @@ fun StoryReaderScreen(
             onDismiss = { isVoiceSheetOpen = false }
         )
     }
+
+    if (isSearchSheetOpen) {
+        InBookSearchSheet(
+            chapters = chapters,
+            fallbackText = story.content,
+            fallbackTitle = story.chapter.ifBlank { "Chapter 1" },
+            onSelectMatch = { match -> onSelectChapter(match.chapterNumber) },
+            onDismiss = { isSearchSheetOpen = false }
+        )
+    }
+
+    if (isAnnotationsListOpen) {
+        AnnotationsListSheet(
+            storyTitle = story.title,
+            storyAuthor = story.author,
+            annotations = annotations,
+            onJumpToAnnotation = { annotation -> onSelectChapter(annotation.chapterNumber) },
+            onEditAnnotation = { annotation ->
+                isAnnotationsListOpen = false
+                editingDraft = AnnotationEditorDraft(
+                    existingId = annotation.id,
+                    chapterNumber = annotation.chapterNumber,
+                    paragraphIndex = annotation.paragraphIndex,
+                    selectedText = annotation.selectedText,
+                    note = annotation.note,
+                    color = annotation.color
+                )
+            },
+            onQuoteAnnotation = { annotation ->
+                isAnnotationsListOpen = false
+                quoteCardTarget = QuoteCardPayload(
+                    quoteText = annotation.selectedText,
+                    chapterNumber = annotation.chapterNumber,
+                    note = annotation.note,
+                    color = annotation.color
+                )
+            },
+            onDeleteAnnotation = { annotation -> onDeleteAnnotation(annotation.id) },
+            onDismiss = { isAnnotationsListOpen = false }
+        )
+    }
+
+    editingDraft?.let { draft ->
+        AnnotationEditorSheet(
+            selectedText = draft.selectedText,
+            chapterNumber = draft.chapterNumber,
+            initialNote = draft.note,
+            initialColor = draft.color,
+            isEditing = draft.existingId != null,
+            onSave = { note, color ->
+                onSaveAnnotation(
+                    story.id,
+                    draft.chapterNumber,
+                    draft.paragraphIndex,
+                    draft.selectedText,
+                    note,
+                    color,
+                    draft.existingId
+                )
+            },
+            onDelete = {
+                draft.existingId?.let(onDeleteAnnotation)
+            },
+            onOpenQuoteCard = { note, color ->
+                onSaveAnnotation(
+                    story.id,
+                    draft.chapterNumber,
+                    draft.paragraphIndex,
+                    draft.selectedText,
+                    note,
+                    color,
+                    draft.existingId
+                )
+                editingDraft = null
+                quoteCardTarget = QuoteCardPayload(
+                    quoteText = draft.selectedText,
+                    chapterNumber = draft.chapterNumber,
+                    note = note,
+                    color = color
+                )
+            },
+            onDismiss = { editingDraft = null }
+        )
+    }
+
+    quoteCardTarget?.let { payload ->
+        QuoteCardShareSheet(
+            quoteText = payload.quoteText,
+            storyTitle = story.title,
+            storyAuthor = story.author,
+            chapterNumber = payload.chapterNumber,
+            note = payload.note,
+            color = payload.color,
+            onDismiss = { quoteCardTarget = null }
+        )
+    }
 }
 
 @Composable
@@ -316,6 +471,8 @@ private fun ReaderChapterContent(
     pacingEngine: PacingEngine,
     highlightedChapterNumber: Int?,
     highlightedCharRange: IntRange?,
+    annotations: List<StoryAnnotation>,
+    onParagraphLongPress: (chapterNumber: Int, paragraphIndex: Int, paragraphText: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val paginated = readerPreferences.layout == ReaderLayout.PAGINATED &&
@@ -341,6 +498,7 @@ private fun ReaderChapterContent(
         )
     }
     val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
+    val latestOnParagraphLongPress by rememberUpdatedState(onParagraphLongPress)
     val pagerScope = rememberCoroutineScope()
     val readerModifier = modifier.pointerInput(Unit) {
         detectTapGestures(onTap = { latestOnToggleChrome() })
@@ -365,18 +523,27 @@ private fun ReaderChapterContent(
             pageCount = { pages.size }
         )
         val pagerTapModifier = modifier.pointerInput(pagerState, pages.size) {
-            detectTapGestures { offset ->
-                val targetPage = when {
-                    offset.x < size.width * TAP_ZONE_WIDTH_FRACTION -> pagerState.currentPage - 1
-                    offset.x > size.width * (1f - TAP_ZONE_WIDTH_FRACTION) -> pagerState.currentPage + 1
-                    else -> null
+            detectTapGestures(
+                onTap = { offset ->
+                    val targetPage = when {
+                        offset.x < size.width * TAP_ZONE_WIDTH_FRACTION -> pagerState.currentPage - 1
+                        offset.x > size.width * (1f - TAP_ZONE_WIDTH_FRACTION) -> pagerState.currentPage + 1
+                        else -> null
+                    }
+                    if (targetPage == null) {
+                        latestOnToggleChrome()
+                    } else if (targetPage in pages.indices) {
+                        pagerScope.launch { pagerState.animateScrollToPage(targetPage) }
+                    }
+                },
+                onLongPress = {
+                    val pageText = pages.getOrNull(pagerState.currentPage).orEmpty()
+                    val firstPara = ReaderPassageMatcher.paragraphs(pageText).firstOrNull() ?: pageText
+                    if (firstPara.isNotBlank()) {
+                        latestOnParagraphLongPress(chapterNumber, pagerState.currentPage, firstPara)
+                    }
                 }
-                if (targetPage == null) {
-                    latestOnToggleChrome()
-                } else if (targetPage in pages.indices) {
-                    pagerScope.launch { pagerState.animateScrollToPage(targetPage) }
-                }
-            }
+            )
         }
         LaunchedEffect(pagerState, chapterNumber, chapterTotal, pages.size) {
             snapshotFlow { pagerState.currentPage }
@@ -455,7 +622,10 @@ private fun ReaderChapterContent(
             modifier = readerModifier,
             listState = listState,
             highlightedChapterNumber = highlightedChapterNumber,
-            highlightedCharRange = highlightedCharRange
+            highlightedCharRange = highlightedCharRange,
+            annotations = annotations,
+            onToggleChrome = onToggleChrome,
+            onParagraphLongPress = onParagraphLongPress
         )
     }
 }

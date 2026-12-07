@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,7 +68,11 @@ fun ReaderControlsOverlay(
     narratorState: NarratorState = NarratorState(),
     onToggleNarration: () -> Unit = {},
     onCycleNarrationRate: () -> Unit = {},
-    onStopNarration: () -> Unit = {}
+    onStopNarration: () -> Unit = {},
+    showSearchAndAnnotations: Boolean = false,
+    annotationCount: Int = 0,
+    onOpenSearch: () -> Unit = {},
+    onOpenAnnotations: () -> Unit = {}
 ) {
     val showMiniNarratorBar = showAudioControls && (
         narratorState.isPlaying ||
@@ -136,6 +142,34 @@ fun ReaderControlsOverlay(
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.foreground
                     )
+                    if (showSearchAndAnnotations) {
+                        Surface(
+                            onClick = onOpenSearch,
+                            shape = CircleShape,
+                            color = palette.foreground.copy(alpha = 0.08f)
+                        ) {
+                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Search, contentDescription = "Search in story", tint = palette.foreground)
+                            }
+                        }
+                        Surface(
+                            onClick = onOpenAnnotations,
+                            shape = CircleShape,
+                            color = if (annotationCount > 0) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            } else {
+                                palette.foreground.copy(alpha = 0.08f)
+                            }
+                        ) {
+                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.EditNote,
+                                    contentDescription = "Highlights and notes",
+                                    tint = if (annotationCount > 0) MaterialTheme.colorScheme.primary else palette.foreground
+                                )
+                            }
+                        }
+                    }
                     if (showAudioControls) {
                         Surface(
                             onClick = onToggleNarration,

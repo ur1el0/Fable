@@ -87,7 +87,8 @@ fun FableApp(modifier: Modifier = Modifier) {
         factory = FableViewModel.Factory(
             application.storyRepository,
             application.readingStatsRepository,
-            application.readerPreferencesRepository
+            application.readerPreferencesRepository,
+            application.annotationRepository
         )
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -290,7 +291,10 @@ fun FableApp(modifier: Modifier = Modifier) {
                             onReaderPreferencesChanged = viewModel::updateReaderPreferences,
                             onResetReaderPreferences = viewModel::resetReaderPreferences,
                             onEnsureChapterLoaded = viewModel::ensureChapterLoaded,
-                            audioNarrator = application.audioNarrator
+                            audioNarrator = application.audioNarrator,
+                            annotations = state.annotations,
+                            onSaveAnnotation = viewModel::saveAnnotation,
+                            onDeleteAnnotation = viewModel::deleteAnnotation
                         )
                     }
                 }

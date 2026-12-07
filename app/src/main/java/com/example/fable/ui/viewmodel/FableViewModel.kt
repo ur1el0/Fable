@@ -5,16 +5,21 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.fable.domain.model.Chapter
 import com.example.fable.domain.model.GenreCategory
+import com.example.fable.domain.model.HighlightColor
 import com.example.fable.domain.model.ReadingStats
 import com.example.fable.domain.model.ReaderPreferences
 import com.example.fable.domain.model.SourceProvider
 import com.example.fable.domain.model.Story
+import com.example.fable.domain.model.StoryAnnotation
 import com.example.fable.domain.model.StoryCatalog
 import com.example.fable.domain.model.UpdateFeed
 import com.example.fable.domain.model.Writer
+import com.example.fable.domain.repository.AnnotationRepository
 import com.example.fable.domain.repository.StoryRepository
 import com.example.fable.domain.repository.ReadingStatsRepository
 import com.example.fable.domain.repository.ReaderPreferencesRepository
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +36,7 @@ data class FableUiState(
     val providerStories: List<Story> = emptyList(),
     val selectedStory: Story? = null,
     val chapters: List<Chapter> = emptyList(),
+    val annotations: List<StoryAnnotation> = emptyList(),
     val selectedChapterNumber: Int? = null,
     val isLoadingStory: Boolean = false,
     val isReaderOpen: Boolean = false,
@@ -51,7 +57,8 @@ data class FableUiState(
 class FableViewModel(
     private val repository: StoryRepository,
     private val readingStatsRepository: ReadingStatsRepository,
-    private val readerPreferencesRepository: ReaderPreferencesRepository
+    private val readerPreferencesRepository: ReaderPreferencesRepository,
+    private val annotationRepository: AnnotationRepository? = null
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(
         FableUiState(readerPreferences = readerPreferencesRepository.read())
@@ -59,6 +66,7 @@ class FableViewModel(
     val uiState: StateFlow<FableUiState> = mutableUiState.asStateFlow()
     private var selectedStoryJob: Job? = null
     private var chaptersJob: Job? = null
+    private var annotationsJob: Job? = null
     private var providerSearchJob: Job? = null
     private var shelfOwnerJob: Job? = null
     private var readingStatsJob: Job? = null
@@ -217,6 +225,7 @@ class FableViewModel(
                 repository.syncShelf()
                 readingStatsRepository.sync(nextOwnerId)
             }
+            mutableUiState.value.selectedStory?.id?.let(::observeAnnotationsForStory)
         }
     }
 
@@ -239,16 +248,19 @@ class FableViewModel(
     fun openStory(story: Story) {
         selectedStoryJob?.cancel()
         chaptersJob?.cancel()
+        annotationsJob?.cancel()
         mutableUiState.update {
             it.copy(
                 selectedStory = story,
                 chapters = emptyList(),
+                annotations = emptyList(),
                 selectedChapterNumber = story.lastReadChapterNumber,
                 isLoadingStory = true,
                 isReaderOpen = false,
                 errorMessage = null
             )
         }
+        observeAnnotationsForStory(story.id)
         selectedStoryJob = repository.observeStory(story.id)
             .onEach { cached ->
                 if (cached != null) {
@@ -301,15 +313,71 @@ class FableViewModel(
     fun closeStory() {
         selectedStoryJob?.cancel()
         chaptersJob?.cancel()
+        annotationsJob?.cancel()
         mutableUiState.update {
             it.copy(
                 selectedStory = null,
                 chapters = emptyList(),
+                annotations = emptyList(),
                 selectedChapterNumber = null,
                 isLoadingStory = false,
                 isReaderOpen = false
             )
         }
+    }
+
+    fun saveAnnotation(
+        storyId: String,
+        chapterNumber: Int,
+        paragraphIndex: Int,
+        selectedText: String,
+        note: String,
+        color: HighlightColor,
+        existingId: String? = null
+    ) {
+        val repo = annotationRepository ?: return
+        val trimmedText = selectedText.trim()
+        if (trimmedText.isEmpty()) return
+        val nowIso = Instant.now().toString()
+        val existing = existingId?.let { id ->
+            mutableUiState.value.annotations.firstOrNull { it.id == id }
+        }
+        val annotation = StoryAnnotation(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            ownerId = activeShelfOwnerId,
+            storyId = storyId,
+            chapterNumber = chapterNumber,
+            paragraphIndex = paragraphIndex,
+            selectedText = trimmedText,
+            note = note.trim(),
+            color = color,
+            createdAtUtc = existing?.createdAtUtc?.takeIf(String::isNotBlank) ?: nowIso,
+            updatedAtUtc = nowIso
+        )
+        viewModelScope.launch {
+            repo.upsert(annotation)
+        }
+    }
+
+    fun deleteAnnotation(annotationId: String) {
+        val repo = annotationRepository ?: return
+        val ownerId = activeShelfOwnerId
+        viewModelScope.launch {
+            repo.delete(ownerId, annotationId)
+        }
+    }
+
+    private fun observeAnnotationsForStory(storyId: String) {
+        val repo = annotationRepository ?: return
+        annotationsJob?.cancel()
+        val ownerId = activeShelfOwnerId
+        annotationsJob = repo.observeForStory(ownerId, storyId)
+            .onEach { list ->
+                if (activeShelfOwnerId == ownerId && mutableUiState.value.selectedStory?.id == storyId) {
+                    mutableUiState.update { it.copy(annotations = list) }
+                }
+            }
+            .launchIn(viewModelScope)
     }
 
     fun navigateBackFromStory() {
@@ -392,12 +460,18 @@ class FableViewModel(
     class Factory(
         private val repository: StoryRepository,
         private val readingStatsRepository: ReadingStatsRepository,
-        private val readerPreferencesRepository: ReaderPreferencesRepository
+        private val readerPreferencesRepository: ReaderPreferencesRepository,
+        private val annotationRepository: AnnotationRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(FableViewModel::class.java))
-            return FableViewModel(repository, readingStatsRepository, readerPreferencesRepository) as T
+            return FableViewModel(
+                repository = repository,
+                readingStatsRepository = readingStatsRepository,
+                readerPreferencesRepository = readerPreferencesRepository,
+                annotationRepository = annotationRepository
+            ) as T
         }
     }
 
