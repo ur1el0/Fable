@@ -20,7 +20,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,13 +39,12 @@ import com.example.fable.ui.theme.scaledFontSize
 import com.example.fable.ui.theme.scaledLineHeight
 import com.example.fable.ui.theme.toFontFamily
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -54,11 +57,13 @@ fun ContinuousChapterList(
     chapterTotal: Int,
     readerPreferences: ReaderPreferences,
     palette: ReaderPalette,
-    listState: LazyListState = rememberLazyListState(),
     onSaveProgress: (Int, Int) -> Unit,
     onEnsureChapterLoaded: (Int) -> Unit,
     onActiveChapterChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    highlightedChapterNumber: Int? = null,
+    highlightedCharRange: IntRange? = null
 ) {
     val orderedChapters = remember(chapters) { chapters.sortedBy(Chapter::chapterNumber) }
     val latestChapters = rememberUpdatedState(orderedChapters)
@@ -152,7 +157,8 @@ fun ContinuousChapterList(
                     chapterNumber = selectedChapterNumber,
                     content = story.content,
                     readerPreferences = readerPreferences,
-                    palette = palette
+                    palette = palette,
+                    highlightedCharRange = if (highlightedChapterNumber == selectedChapterNumber) highlightedCharRange else null
                 )
             }
         }
@@ -170,7 +176,8 @@ fun ContinuousChapterList(
                 chapterNumber = chapter.chapterNumber,
                 content = content,
                 readerPreferences = readerPreferences,
-                palette = palette
+                palette = palette,
+                highlightedCharRange = if (highlightedChapterNumber == chapter.chapterNumber) highlightedCharRange else null
             )
         }
     }
@@ -183,9 +190,16 @@ private fun ChapterContent(
     chapterNumber: Int,
     content: String,
     readerPreferences: ReaderPreferences,
-    palette: ReaderPalette
+    palette: ReaderPalette,
+    highlightedCharRange: IntRange? = null
 ) {
     val fontFamily = readerPreferences.font.toFontFamily()
+    val normalizedContent = remember(content) { content.replace("\r\n", "\n").replace('\r', '\n') }
+    val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    val displayBody = remember(normalizedContent, highlightedCharRange, highlightColor) {
+        highlightSpokenText(normalizedContent, highlightedCharRange, highlightColor)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,9 +225,9 @@ private fun ChapterContent(
                         .clip(MaterialTheme.shapes.small)
                 )
             }
-        } else if (content.isNotBlank()) {
+        } else if (normalizedContent.isNotBlank()) {
             Text(
-                content,
+                text = displayBody,
                 fontFamily = fontFamily,
                 fontSize = readerPreferences.scaledFontSize(18f).sp,
                 lineHeight = readerPreferences.scaledLineHeight(31f, 18f).sp,
@@ -229,6 +243,24 @@ private fun ChapterContent(
             )
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+internal fun highlightSpokenText(
+    text: String,
+    range: IntRange?,
+    highlightColor: Color
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (range == null || text.isEmpty()) return@buildAnnotatedString
+    val start = range.first.coerceIn(0, text.length)
+    val endExclusive = (range.last + 1).coerceIn(start, text.length)
+    if (endExclusive > start) {
+        addStyle(
+            style = SpanStyle(background = highlightColor),
+            start = start,
+            end = endExclusive
+        )
     }
 }
 

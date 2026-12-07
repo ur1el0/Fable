@@ -289,7 +289,8 @@ fun FableApp(modifier: Modifier = Modifier) {
                             onReadingSessionEnded = viewModel::recordReadingSession,
                             onReaderPreferencesChanged = viewModel::updateReaderPreferences,
                             onResetReaderPreferences = viewModel::resetReaderPreferences,
-                            onEnsureChapterLoaded = viewModel::ensureChapterLoaded
+                            onEnsureChapterLoaded = viewModel::ensureChapterLoaded,
+                            audioNarrator = application.audioNarrator
                         )
                     }
                 }

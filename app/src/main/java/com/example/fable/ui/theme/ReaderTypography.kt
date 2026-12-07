@@ -9,7 +9,15 @@ import com.example.fable.domain.model.ReaderPreferences
 fun ReaderFont.toFontFamily(): FontFamily = when (this) {
     ReaderFont.SERIF -> FontFamily.Serif
     ReaderFont.SANS -> FontFamily.SansSerif
-    ReaderFont.ROUNDED -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL))
+    ReaderFont.ROUNDED -> {
+        val rounded = Typeface.create("sans-serif-rounded", Typeface.NORMAL)
+        val resolved = if (rounded == Typeface.DEFAULT) {
+            Typeface.create("sans-serif-light", Typeface.NORMAL)
+        } else {
+            rounded
+        }
+        FontFamily(resolved)
+    }
     ReaderFont.MONO -> FontFamily.Monospace
 }
 
