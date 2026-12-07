@@ -14,6 +14,7 @@ import com.example.fable.data.remote.dto.CreateStoryRequestDto
 import com.example.fable.data.remote.dto.ShelfSyncItemDto
 import com.example.fable.data.remote.dto.ShelfSyncRequestDto
 import com.example.fable.data.remote.dto.StoryDto
+import com.example.fable.data.remote.dto.UpdateStoryRequestDto
 import com.example.fable.data.remote.dto.toDomain
 import com.example.fable.domain.model.Chapter
 import com.example.fable.domain.model.GenreCategory
@@ -90,6 +91,9 @@ class RoomStoryRepository(
         val remote = when {
             provider == SourceProvider.GUTENBERG || gutenbergId != null ->
                 gutenbergId?.let { api.fetchGutenbergStory(it) } ?: api.fetchStory(storyId)
+            provider == SourceProvider.STANDARD_EBOOKS ->
+                existing?.providerId?.takeIf(String::isNotBlank)?.let { api.fetchStandardEbooksStory(it) }
+                    ?: api.fetchStory(storyId)
             provider == SourceProvider.MANGADEX ->
                 existing?.providerId?.let { api.fetchMangaStory(it) } ?: api.fetchStory(storyId)
             else -> api.fetchStory(storyId)
@@ -116,6 +120,9 @@ class RoomStoryRepository(
         val remoteChapters = when {
             provider == SourceProvider.GUTENBERG || gutenbergId != null ->
                 gutenbergId?.let { api.fetchGutenbergChapters(it) } ?: api.fetchChapters(storyId)
+            provider == SourceProvider.STANDARD_EBOOKS ->
+                story?.providerId?.takeIf(String::isNotBlank)?.let { api.fetchStandardEbooksChapters(it) }
+                    ?: api.fetchChapters(storyId)
             provider == SourceProvider.MANGADEX ->
                 story?.providerId?.let { api.fetchMangaChapters(it, limit = 50) } ?: api.fetchChapters(storyId)
             else -> api.fetchChapters(storyId)
@@ -136,6 +143,15 @@ class RoomStoryRepository(
         when {
             (provider == SourceProvider.GUTENBERG || gutenbergId != null) && gutenbergId != null -> {
                 val remoteChapters = api.fetchGutenbergChapters(gutenbergId)
+                if (remoteChapters.none { it.chapterNumber == chapterNumber }) {
+                    error("Chapter $chapterNumber is not available.")
+                }
+                val chapters = mergeChapters(storyId, remoteChapters)
+                dao.replaceChapters(storyId, chapters)
+                hydrateStoryFromChapters(storyId, chapters)
+            }
+            provider == SourceProvider.STANDARD_EBOOKS && !story?.providerId.isNullOrBlank() -> {
+                val remoteChapters = api.fetchStandardEbooksChapters(requireNotNull(story?.providerId))
                 if (remoteChapters.none { it.chapterNumber == chapterNumber }) {
                     error("Chapter $chapterNumber is not available.")
                 }
@@ -167,6 +183,12 @@ class RoomStoryRepository(
         persisted.map { it.toDomain() }
     }
 
+    override suspend fun searchStandardEbooks(topic: String?, search: String?): Result<List<Story>> = runCatching {
+        val remote = api.fetchStandardEbooksStories(topic = topic, search = search)
+        val persisted = persistStories(remote)
+        persisted.map { it.toDomain() }
+    }
+
     override suspend fun searchManga(
         search: String?,
         limit: Int,
@@ -181,22 +203,57 @@ class RoomStoryRepository(
         title: String,
         genre: String,
         synopsis: String,
-        content: String
+        content: String,
+        chapter: String
     ): Result<Story> = runCatching {
-        val readTimeMinutes = (content.trim().split(Regex("\\s+")).size / 200).coerceAtLeast(1)
+        val trimmedContent = content.trim()
+        val readTimeMinutes = (trimmedContent.split(Regex("\\s+")).count(String::isNotBlank) / 200).coerceAtLeast(1)
         val remote = api.createStory(
             CreateStoryRequestDto(
                 title = title.trim(),
                 genre = genre.trim(),
-                chapter = "Chapter 1",
+                chapter = chapter.trim().ifBlank { "Chapter 1" },
                 synopsis = synopsis.trim(),
-                content = content.trim(),
+                content = trimmedContent,
                 readTimeMinutes = readTimeMinutes
             )
         )
         val existing = dao.getStory(remote.id)
         dao.upsertStories(listOf(remote.toEntity(existing)))
         remote.toDomain()
+    }
+
+    override suspend fun updateStory(
+        storyId: String,
+        title: String,
+        genre: String,
+        chapter: String,
+        synopsis: String,
+        content: String
+    ): Result<Story> = runCatching {
+        val trimmedContent = content.trim()
+        val readTimeMinutes = (trimmedContent.split(Regex("\\s+")).count(String::isNotBlank) / 200).coerceAtLeast(1)
+        val remote = api.updateStory(
+            storyId = storyId,
+            request = UpdateStoryRequestDto(
+                title = title.trim(),
+                genre = genre.trim(),
+                chapter = chapter.trim().ifBlank { "Chapter 1" },
+                synopsis = synopsis.trim(),
+                content = trimmedContent,
+                readTimeMinutes = readTimeMinutes
+            )
+        )
+        val existing = dao.getStory(remote.id)
+        dao.upsertStories(listOf(remote.toEntity(existing)))
+        remote.toDomain()
+    }
+
+    override suspend fun deleteStory(storyId: String): Result<Unit> = runCatching {
+        api.deleteStory(storyId)
+        dao.deleteChapters(storyId)
+        dao.deleteShelfStatesForStory(storyId)
+        dao.deleteStory(storyId)
     }
 
     override suspend fun setShelfOwner(ownerId: String?) {

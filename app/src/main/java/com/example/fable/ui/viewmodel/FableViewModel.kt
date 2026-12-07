@@ -148,6 +148,7 @@ class FableViewModel(
             val result = when (catalog) {
                 StoryCatalog.FABLE -> Result.success(emptyList())
                 StoryCatalog.GUTENBERG -> repository.searchGutenberg(search = normalizedQuery)
+                StoryCatalog.STANDARD_EBOOKS -> repository.searchStandardEbooks(search = normalizedQuery)
                 StoryCatalog.MANGA -> repository.searchManga(search = normalizedQuery)
             }
             result.fold(
@@ -173,6 +174,7 @@ class FableViewModel(
         val provider = when (catalog) {
             StoryCatalog.FABLE -> return emptyList()
             StoryCatalog.GUTENBERG -> SourceProvider.GUTENBERG
+            StoryCatalog.STANDARD_EBOOKS -> SourceProvider.STANDARD_EBOOKS
             StoryCatalog.MANGA -> SourceProvider.MANGADEX
         }
         val normalizedQuery = query.trim().take(200)

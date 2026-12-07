@@ -19,6 +19,7 @@ import com.example.fable.data.remote.dto.ShelfSyncResponseDto
 import com.example.fable.data.remote.dto.ShelfSyncItemDto
 import com.example.fable.data.remote.dto.StoryDto
 import com.example.fable.data.remote.dto.UpdateFeedDto
+import com.example.fable.data.remote.dto.UpdateStoryRequestDto
 import com.example.fable.data.remote.dto.UserDto
 import com.example.fable.data.remote.dto.WriterDto
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +94,24 @@ class FableApiService(
     suspend fun fetchGutenbergChapters(gutenbergId: Int): List<ChapterDto> =
         get(url("public", "gutenberg", gutenbergId.toString(), "chapters"))
 
+    suspend fun fetchStandardEbooksStories(
+        topic: String? = null,
+        search: String? = null
+    ): List<StoryDto> = get(url("public", "standard-ebooks") {
+        topic?.takeIf(String::isNotBlank)?.let { addQueryParameter("topic", it) }
+        search?.takeIf(String::isNotBlank)?.let { addQueryParameter("search", it) }
+    })
+
+    suspend fun fetchStandardEbooksStory(bookId: String): StoryDto =
+        get(url("public", "standard-ebooks", "story") {
+            addQueryParameter("book_id", bookId)
+        })
+
+    suspend fun fetchStandardEbooksChapters(bookId: String): List<ChapterDto> =
+        get(url("public", "standard-ebooks", "chapters") {
+            addQueryParameter("book_id", bookId)
+        })
+
     suspend fun fetchMangaStories(
         search: String? = null,
         limit: Int = 20,
@@ -122,6 +141,12 @@ class FableApiService(
     suspend fun createStory(request: CreateStoryRequestDto): StoryDto =
         postJson(url("stories"), request, accessTokenProvider())
 
+    suspend fun updateStory(storyId: String, request: UpdateStoryRequestDto): StoryDto =
+        patchJson(url("stories", storyId), request, accessTokenProvider())
+
+    suspend fun deleteStory(storyId: String) =
+        deleteNoContent(url("stories", storyId), accessTokenProvider())
+
     suspend fun register(request: RegisterRequestDto): AuthResponseDto =
         postJson(url("auth", "register"), request)
 
@@ -146,6 +171,8 @@ class FableApiService(
         patchJson(url("auth", "me"), request, accessTokenProvider())
 
     suspend fun logout() = postNoContent(url("auth", "logout"), accessTokenProvider())
+
+    suspend fun deleteAccount() = deleteNoContent(url("auth", "me"), accessTokenProvider())
 
     suspend fun requestPasswordReset(request: PasswordResetRequestDto): PasswordResetAcceptedDto =
         postJson(url("auth", "password-reset", "request"), request)
@@ -237,6 +264,18 @@ class FableApiService(
 
     private suspend fun postNoContent(url: HttpUrl, accessToken: String?) = withContext(Dispatchers.IO) {
         val requestBuilder = Request.Builder().url(url).post(ByteArray(0).toRequestBody())
+        accessToken?.takeIf(String::isNotBlank)?.let { requestBuilder.header("Authorization", "Bearer $it") }
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                val payload = response.body?.string().orEmpty()
+                val detail = parseErrorDetail(payload)
+                throw FableApiException(response.code, detail ?: "The server could not complete the request.")
+            }
+        }
+    }
+
+    private suspend fun deleteNoContent(url: HttpUrl, accessToken: String?) = withContext(Dispatchers.IO) {
+        val requestBuilder = Request.Builder().url(url).delete()
         accessToken?.takeIf(String::isNotBlank)?.let { requestBuilder.header("Authorization", "Bearer $it") }
         client.newCall(requestBuilder.build()).execute().use { response ->
             if (!response.isSuccessful) {

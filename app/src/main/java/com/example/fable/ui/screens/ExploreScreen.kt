@@ -120,6 +120,7 @@ fun ExploreScreen(
                     val label = when (catalog) {
                         StoryCatalog.FABLE -> "Fable"
                         StoryCatalog.GUTENBERG -> "Gutenberg"
+                        StoryCatalog.STANDARD_EBOOKS -> "Standard Ebooks"
                         StoryCatalog.MANGA -> "MangaDex"
                     }
                     Surface(
@@ -244,6 +245,7 @@ fun ExploreScreen(
                 when {
                     query.isNotBlank() -> "Search results"
                     selectedCatalog == StoryCatalog.GUTENBERG -> "Project Gutenberg"
+                    selectedCatalog == StoryCatalog.STANDARD_EBOOKS -> "Standard Ebooks"
                     selectedCatalog == StoryCatalog.MANGA -> "Manga"
                     else -> "Stories"
                 }

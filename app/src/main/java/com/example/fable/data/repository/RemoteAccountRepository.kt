@@ -61,4 +61,9 @@ class RemoteAccountRepository(
         sessionStore.clear()
         remoteResult.getOrThrow()
     }
+
+    override suspend fun deleteAccount(): Result<Unit> = runCatching {
+        api.deleteAccount()
+        sessionStore.clear()
+    }
 }

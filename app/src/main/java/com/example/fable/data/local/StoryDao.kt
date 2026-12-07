@@ -29,6 +29,12 @@ interface StoryDao {
     @Upsert
     suspend fun upsertStories(stories: List<StoryEntity>)
 
+    @Query("DELETE FROM stories WHERE id = :storyId")
+    suspend fun deleteStory(storyId: String)
+
+    @Query("DELETE FROM shelf_states WHERE storyId = :storyId")
+    suspend fun deleteShelfStatesForStory(storyId: String)
+
     @Query("SELECT * FROM shelf_states WHERE ownerId = :ownerId")
     fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>>
 

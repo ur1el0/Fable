@@ -106,10 +106,21 @@ class FableViewModelProviderSearchTest {
         override suspend fun refreshChapters(storyId: String) = Result.success(Unit)
         override suspend fun refreshChapter(storyId: String, chapterNumber: Int) = Result.success(Unit)
         override suspend fun searchGutenberg(topic: String?, search: String?) = gutenbergResult
+        override suspend fun searchStandardEbooks(topic: String?, search: String?) =
+            Result.success(emptyList<Story>())
         override suspend fun searchManga(search: String?, limit: Int, offset: Int) =
             Result.success(emptyList<Story>())
-        override suspend fun publishStory(title: String, genre: String, synopsis: String, content: String) =
+        override suspend fun publishStory(title: String, genre: String, synopsis: String, content: String, chapter: String) =
             Result.success(story("published", title, SourceProvider.FABLE_ORIGINAL))
+        override suspend fun updateStory(
+            storyId: String,
+            title: String,
+            genre: String,
+            chapter: String,
+            synopsis: String,
+            content: String
+        ) = Result.success(story(storyId, title, SourceProvider.FABLE_ORIGINAL))
+        override suspend fun deleteStory(storyId: String) = Result.success(Unit)
         override suspend fun setShelfOwner(ownerId: String?) = Unit
         override suspend fun syncShelf() = Result.success(Unit)
         override suspend fun syncShelfState(storyId: String) = Result.success(Unit)
