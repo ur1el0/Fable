@@ -26,16 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.example.fable.domain.model.Chapter
-import com.example.fable.domain.model.ContentFormat
 import com.example.fable.domain.model.ReaderPreferences
 import com.example.fable.domain.model.Story
 import com.example.fable.domain.model.StoryAnnotation
@@ -240,19 +237,7 @@ private fun ChapterContent(
             lineHeight = readerPreferences.scaledLineHeight(34f, 28f).sp,
             color = palette.foreground
         )
-        if (story.contentFormat == ContentFormat.MANGA && chapter?.pageUrls?.isNotEmpty() == true) {
-            chapter.pageUrls.forEachIndexed { index, pageUrl ->
-                AsyncImage(
-                    model = pageUrl,
-                    contentDescription = "Page ${index + 1}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(460.dp)
-                        .clip(MaterialTheme.shapes.small)
-                )
-            }
-        } else if (paragraphEntries.isNotEmpty()) {
+        if (paragraphEntries.isNotEmpty()) {
             paragraphEntries.forEachIndexed { paraIndex, entry ->
                 val matchingAnnotation = chapterAnnotations.firstOrNull { it.paragraphIndex == paraIndex }
                 val localSpokenRange = if (highlightedCharRange != null) {

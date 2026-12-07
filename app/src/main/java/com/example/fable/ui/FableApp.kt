@@ -53,9 +53,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fable.FableApplication
+import com.example.fable.domain.model.ContentFormat
+import com.example.fable.domain.model.SourceProvider
 import com.example.fable.ui.screens.AccountScreen
 import com.example.fable.ui.screens.ExploreScreen
 import com.example.fable.ui.screens.LibraryScreen
+import com.example.fable.ui.screens.MangaReaderScreen
 import com.example.fable.ui.screens.SettingsScreen
 import com.example.fable.ui.screens.ShelfScreen
 import com.example.fable.ui.screens.StoryDetailScreen
@@ -277,25 +280,44 @@ fun FableApp(modifier: Modifier = Modifier) {
                 is AppDestination.StoryReader -> {
                     val story = selectedStory
                     if (story != null) {
-                        StoryReaderScreen(
-                            modifier = Modifier.padding(innerPadding),
-                            story = story,
-                            chapters = state.chapters,
-                            chapterNumber = state.selectedChapterNumber ?: state.chapters.firstOrNull()?.chapterNumber ?: 1,
-                            errorMessage = state.errorMessage,
-                            readerPreferences = state.readerPreferences,
-                            onBack = viewModel::navigateBackFromStory,
-                            onSelectChapter = viewModel::selectChapter,
-                            onSaveProgress = viewModel::saveReadingProgress,
-                            onReadingSessionEnded = viewModel::recordReadingSession,
-                            onReaderPreferencesChanged = viewModel::updateReaderPreferences,
-                            onResetReaderPreferences = viewModel::resetReaderPreferences,
-                            onEnsureChapterLoaded = viewModel::ensureChapterLoaded,
-                            audioNarrator = application.audioNarrator,
-                            annotations = state.annotations,
-                            onSaveAnnotation = viewModel::saveAnnotation,
-                            onDeleteAnnotation = viewModel::deleteAnnotation
-                        )
+                        val isManga = story.contentFormat == ContentFormat.MANGA ||
+                            story.sourceProvider == SourceProvider.MANGADEX
+                        if (isManga) {
+                            MangaReaderScreen(
+                                modifier = Modifier.padding(innerPadding),
+                                story = story,
+                                chapters = state.chapters,
+                                chapterNumber = state.selectedChapterNumber
+                                    ?: state.chapters.firstOrNull()?.chapterNumber
+                                    ?: 1,
+                                errorMessage = state.errorMessage,
+                                onBack = viewModel::navigateBackFromStory,
+                                onSelectChapter = viewModel::selectChapter,
+                                onSaveProgress = viewModel::saveReadingProgress,
+                                onReadingSessionEnded = viewModel::recordReadingSession,
+                                onEnsureChapterLoaded = viewModel::ensureChapterLoaded
+                            )
+                        } else {
+                            StoryReaderScreen(
+                                modifier = Modifier.padding(innerPadding),
+                                story = story,
+                                chapters = state.chapters,
+                                chapterNumber = state.selectedChapterNumber ?: state.chapters.firstOrNull()?.chapterNumber ?: 1,
+                                errorMessage = state.errorMessage,
+                                readerPreferences = state.readerPreferences,
+                                onBack = viewModel::navigateBackFromStory,
+                                onSelectChapter = viewModel::selectChapter,
+                                onSaveProgress = viewModel::saveReadingProgress,
+                                onReadingSessionEnded = viewModel::recordReadingSession,
+                                onReaderPreferencesChanged = viewModel::updateReaderPreferences,
+                                onResetReaderPreferences = viewModel::resetReaderPreferences,
+                                onEnsureChapterLoaded = viewModel::ensureChapterLoaded,
+                                audioNarrator = application.audioNarrator,
+                                annotations = state.annotations,
+                                onSaveAnnotation = viewModel::saveAnnotation,
+                                onDeleteAnnotation = viewModel::deleteAnnotation
+                            )
+                        }
                     }
                 }
                 is AppDestination.StoryDetail -> {
