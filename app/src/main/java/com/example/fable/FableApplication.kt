@@ -10,6 +10,7 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.allowRgb565
 import coil3.request.crossfade
+import com.example.fable.data.audio.AndroidAudioNarrator
 import com.example.fable.data.local.CoilImageCacheManager
 import com.example.fable.data.local.DeviceIdentityStore
 import com.example.fable.data.local.FableDatabase
@@ -23,6 +24,7 @@ import com.example.fable.data.remote.FableApiService
 import com.example.fable.data.repository.RemoteAccountRepository
 import com.example.fable.data.repository.RoomReadingStatsRepository
 import com.example.fable.data.repository.RoomStoryRepository
+import com.example.fable.domain.audio.AudioNarrator
 import com.example.fable.domain.repository.AccountRepository
 import com.example.fable.domain.repository.AppSettingsRepository
 import com.example.fable.domain.repository.ReaderPreferencesRepository
@@ -54,6 +56,8 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
     lateinit var readingStatsRepository: ReadingStatsRepository
         private set
     lateinit var readerPreferencesRepository: ReaderPreferencesRepository
+        private set
+    lateinit var audioNarrator: AudioNarrator
         private set
     var isLowRamDevice: Boolean = false
         private set
@@ -93,6 +97,7 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
             accessTokenProvider = sessionStore::readAccessToken
         )
         readerPreferencesRepository = SharedPreferencesReaderPreferencesRepository(applicationContext)
+        audioNarrator = AndroidAudioNarrator(applicationContext)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
