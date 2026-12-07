@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -49,8 +50,12 @@ data class FableUiState(
     val isPublishing: Boolean = false,
     val publishErrorMessage: String? = null,
     val publishNoticeMessage: String? = null,
+    val lastPublishedStory: Story? = null,
     val isSearchingProvider: Boolean = false,
     val providerErrorMessage: String? = null,
+    val authorSearchResults: List<Story> = emptyList(),
+    val isSearchingAuthor: Boolean = false,
+    val authorSearchError: String? = null,
     val errorMessage: String? = null
 )
 
@@ -68,6 +73,7 @@ class FableViewModel(
     private var chaptersJob: Job? = null
     private var annotationsJob: Job? = null
     private var providerSearchJob: Job? = null
+    private var authorSearchJob: Job? = null
     private var shelfOwnerJob: Job? = null
     private var readingStatsJob: Job? = null
     private val loadingChapterRequests = mutableSetOf<Pair<String, Int>>()
@@ -83,7 +89,9 @@ class FableViewModel(
                 mutableUiState.update { state ->
                     state.copy(
                         stories = stories,
-                        providerStories = state.providerStories.map { item -> byId[item.id] ?: item }
+                        providerStories = state.providerStories.map { item -> byId[item.id] ?: item },
+                        authorSearchResults = state.authorSearchResults.map { item -> byId[item.id] ?: item },
+                        lastPublishedStory = state.lastPublishedStory?.let { byId[it.id] ?: it }
                     )
                 }
             }
@@ -185,16 +193,33 @@ class FableViewModel(
         }
     }
 
-    fun publishStory(title: String, genre: String, synopsis: String, content: String) {
+    fun publishStory(
+        title: String,
+        genre: String,
+        synopsis: String,
+        content: String,
+        chapter: String = ""
+    ) {
         if (mutableUiState.value.isPublishing) return
-        mutableUiState.update { it.copy(isPublishing = true, publishErrorMessage = null, publishNoticeMessage = null) }
+        mutableUiState.update {
+            it.copy(
+                isPublishing = true,
+                publishErrorMessage = null,
+                publishNoticeMessage = null,
+                lastPublishedStory = null
+            )
+        }
         viewModelScope.launch {
-            repository.publishStory(title, genre, synopsis, content).fold(
+            repository.publishStory(title, genre, synopsis, content, chapter).fold(
                 onSuccess = { story ->
                     mutableUiState.update {
-                        it.copy(isPublishing = false, publishErrorMessage = null, publishNoticeMessage = "Story published.")
+                        it.copy(
+                            isPublishing = false,
+                            publishErrorMessage = null,
+                            publishNoticeMessage = "Story published.",
+                            lastPublishedStory = story
+                        )
                     }
-                    openStory(story)
                 },
                 onFailure = { error ->
                     mutableUiState.update {
@@ -205,6 +230,129 @@ class FableViewModel(
                     }
                 }
             )
+        }
+    }
+
+    fun dismissPublishedStory() {
+        mutableUiState.update { it.copy(lastPublishedStory = null, publishNoticeMessage = null) }
+    }
+
+    fun updatePublishedStory(
+        storyId: String,
+        title: String,
+        genre: String,
+        chapter: String,
+        synopsis: String,
+        content: String,
+        onSuccess: (Story) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.updateStory(storyId, title, genre, chapter, synopsis, content).fold(
+                onSuccess = { updated ->
+                    if (mutableUiState.value.selectedStory?.id == storyId) {
+                        mutableUiState.update { it.copy(selectedStory = updated) }
+                    }
+                    onSuccess(updated)
+                },
+                onFailure = { error ->
+                    val message = error.message ?: "Story could not be updated."
+                    setError(error)
+                    onError(message)
+                }
+            )
+        }
+    }
+
+    fun deletePublishedStory(
+        storyId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.deleteStory(storyId).fold(
+                onSuccess = {
+                    if (mutableUiState.value.selectedStory?.id == storyId) {
+                        closeStory()
+                    }
+                    mutableUiState.update { state ->
+                        state.copy(
+                            providerStories = state.providerStories.filterNot { it.id == storyId },
+                            authorSearchResults = state.authorSearchResults.filterNot { it.id == storyId },
+                            lastPublishedStory = state.lastPublishedStory?.takeIf { it.id != storyId }
+                        )
+                    }
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val message = error.message ?: "Story could not be deleted."
+                    setError(error)
+                    onError(message)
+                }
+            )
+        }
+    }
+
+    fun searchAuthorWorks(authorName: String) {
+        val trimmed = authorName.trim()
+        authorSearchJob?.cancel()
+        if (trimmed.isEmpty()) {
+            mutableUiState.update {
+                it.copy(authorSearchResults = emptyList(), isSearchingAuthor = false, authorSearchError = null)
+            }
+            return
+        }
+        val cachedMatches = mutableUiState.value.stories.filter {
+            it.author.contains(trimmed, ignoreCase = true)
+        }
+        mutableUiState.update {
+            it.copy(
+                authorSearchResults = cachedMatches,
+                isSearchingAuthor = true,
+                authorSearchError = null
+            )
+        }
+        authorSearchJob = viewModelScope.launch {
+            val fableDeferred = async { repository.refreshStories(search = trimmed) }
+            val gutenbergDeferred = async { repository.searchGutenberg(search = trimmed) }
+            val standardEbooksDeferred = async { repository.searchStandardEbooks(search = trimmed) }
+
+            val fableResult = fableDeferred.await()
+            val gutenbergResult = gutenbergDeferred.await()
+            val standardEbooksResult = standardEbooksDeferred.await()
+
+            val merged = (
+                mutableUiState.value.stories +
+                    gutenbergResult.getOrDefault(emptyList()) +
+                    standardEbooksResult.getOrDefault(emptyList())
+                )
+                .distinctBy(Story::id)
+                .filter { it.author.contains(trimmed, ignoreCase = true) }
+
+            val allFailed = fableResult.isFailure && gutenbergResult.isFailure && standardEbooksResult.isFailure
+            val firstError = fableResult.exceptionOrNull()
+                ?: gutenbergResult.exceptionOrNull()
+                ?: standardEbooksResult.exceptionOrNull()
+
+            mutableUiState.update {
+                it.copy(
+                    authorSearchResults = merged,
+                    isSearchingAuthor = false,
+                    authorSearchError = if (allFailed && merged.isEmpty()) {
+                        firstError?.message?.takeIf(String::isNotBlank)
+                            ?: "Could not load author works."
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+    }
+
+    fun clearAuthorSearch() {
+        authorSearchJob?.cancel()
+        mutableUiState.update {
+            it.copy(authorSearchResults = emptyList(), isSearchingAuthor = false, authorSearchError = null)
         }
     }
 

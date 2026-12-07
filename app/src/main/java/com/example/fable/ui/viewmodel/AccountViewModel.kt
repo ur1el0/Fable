@@ -135,6 +135,47 @@ class AccountViewModel(
         }
     }
 
+    fun deleteAccount(onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            beginRequest()
+            repository.deleteAccount().fold(
+                onSuccess = {
+                    mutableUiState.value = AccountUiState(noticeMessage = "Account deleted.")
+                    onDeleted()
+                },
+                onFailure = ::finishWithError
+            )
+        }
+    }
+
+    fun refreshPublishedStories() {
+        val ownerId = mutableUiState.value.user?.id ?: return
+        loadPublishedStories(ownerId)
+    }
+
+    fun onStoryUpdated(updated: Story) {
+        mutableUiState.update { state ->
+            val replaced = state.publishedStories.map { existing ->
+                if (existing.id == updated.id) updated else existing
+            }
+            state.copy(
+                publishedStories = replaced,
+                noticeMessage = "Story updated.",
+                errorMessage = null
+            )
+        }
+    }
+
+    fun onStoryDeleted(storyId: String) {
+        mutableUiState.update { state ->
+            state.copy(
+                publishedStories = state.publishedStories.filterNot { it.id == storyId },
+                noticeMessage = "Story deleted.",
+                errorMessage = null
+            )
+        }
+    }
+
     fun clearFeedback() {
         mutableUiState.update { it.copy(errorMessage = null, noticeMessage = null) }
     }

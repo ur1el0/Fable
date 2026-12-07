@@ -19,6 +19,8 @@ import com.example.fable.data.local.SecureSessionStore
 import com.example.fable.data.local.SharedPreferencesAppSettingsRepository
 import com.example.fable.data.local.SharedPreferencesReaderPreferencesRepository
 import com.example.fable.data.local.SharedPreferencesServerConfigRepository
+import com.example.fable.data.local.SharedPreferencesUserDiscoveryPrefsRepository
+import com.example.fable.data.local.SharedPreferencesWriterDraftRepository
 import com.example.fable.data.local.StoryDao
 import com.example.fable.data.remote.FableApiService
 import com.example.fable.data.repository.RemoteAccountRepository
@@ -33,6 +35,8 @@ import com.example.fable.domain.repository.ReaderPreferencesRepository
 import com.example.fable.domain.repository.ReadingStatsRepository
 import com.example.fable.domain.repository.ServerConfigRepository
 import com.example.fable.domain.repository.StoryRepository
+import com.example.fable.domain.repository.UserDiscoveryPrefsRepository
+import com.example.fable.domain.repository.WriterDraftRepository
 import okio.Path.Companion.toOkioPath
 import java.io.File
 
@@ -60,6 +64,10 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
     lateinit var annotationRepository: AnnotationRepository
         private set
     lateinit var readerPreferencesRepository: ReaderPreferencesRepository
+        private set
+    lateinit var writerDraftRepository: WriterDraftRepository
+        private set
+    lateinit var userDiscoveryPrefsRepository: UserDiscoveryPrefsRepository
         private set
     lateinit var audioNarrator: AudioNarrator
         private set
@@ -106,6 +114,8 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
         )
         annotationRepository = RoomAnnotationRepository(database.annotationDao())
         readerPreferencesRepository = SharedPreferencesReaderPreferencesRepository(applicationContext)
+        writerDraftRepository = SharedPreferencesWriterDraftRepository(applicationContext)
+        userDiscoveryPrefsRepository = SharedPreferencesUserDiscoveryPrefsRepository(applicationContext)
         audioNarrator = AndroidAudioNarrator(applicationContext)
     }
 

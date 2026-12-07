@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -87,6 +89,85 @@ class FableViewModelProviderSearchTest {
         }
     }
 
+    @Test
+    fun standardEbooksSearchUsesCachedFallbackAndReplacesOnSuccess() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val cached = story("se-old", "Pride Old", SourceProvider.STANDARD_EBOOKS)
+            val result = story("se-new", "Pride and Prejudice", SourceProvider.STANDARD_EBOOKS)
+            val repository = FakeStoryRepository(
+                catalog = listOf(cached),
+                gutenbergResult = Result.success(emptyList()),
+                standardEbooksResult = Result.success(listOf(result))
+            )
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.searchProvider(StoryCatalog.STANDARD_EBOOKS, "Pride")
+            assertEquals(listOf(cached), viewModel.uiState.value.providerStories)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf(result), state.providerStories)
+            assertFalse(state.isSearchingProvider)
+            assertNull(state.providerErrorMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun publishStorySetsLastPublishedStoryUntilDismissed() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeStoryRepository(
+                catalog = emptyList(),
+                gutenbergResult = Result.success(emptyList())
+            )
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+
+            viewModel.publishStory("New Tale", "Fantasy", "A synopsis", "Once upon a time.", "Chapter One")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("New Tale", state.lastPublishedStory?.title)
+            assertEquals("Story published.", state.publishNoticeMessage)
+            assertNull(state.selectedStory)
+
+            viewModel.dismissPublishedStory()
+            assertNull(viewModel.uiState.value.lastPublishedStory)
+            assertNull(viewModel.uiState.value.publishNoticeMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deletePublishedStoryClearsSelectionAndInvokesCallback() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val published = story("story-del", "To Delete", SourceProvider.FABLE_ORIGINAL)
+            val repository = FakeStoryRepository(
+                catalog = listOf(published),
+                gutenbergResult = Result.success(emptyList())
+            )
+            val viewModel = viewModel(repository)
+            advanceUntilIdle()
+            viewModel.openStory(published)
+            advanceUntilIdle()
+
+            var deletedCallback = false
+            viewModel.deletePublishedStory(published.id, onSuccess = { deletedCallback = true })
+            advanceUntilIdle()
+
+            assertTrue(deletedCallback)
+            assertNull(viewModel.uiState.value.selectedStory)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun viewModel(repository: StoryRepository) = FableViewModel(
         repository = repository,
         readingStatsRepository = FakeReadingStatsRepository,
@@ -95,7 +176,8 @@ class FableViewModelProviderSearchTest {
 
     private class FakeStoryRepository(
         private val catalog: List<Story>,
-        private val gutenbergResult: Result<List<Story>>
+        private val gutenbergResult: Result<List<Story>>,
+        private val standardEbooksResult: Result<List<Story>> = Result.success(emptyList())
     ) : StoryRepository {
         override fun observeCatalog(): Flow<List<Story>> = flowOf(catalog)
         override fun observeShelf(): Flow<List<Story>> = flowOf(emptyList())
@@ -106,8 +188,7 @@ class FableViewModelProviderSearchTest {
         override suspend fun refreshChapters(storyId: String) = Result.success(Unit)
         override suspend fun refreshChapter(storyId: String, chapterNumber: Int) = Result.success(Unit)
         override suspend fun searchGutenberg(topic: String?, search: String?) = gutenbergResult
-        override suspend fun searchStandardEbooks(topic: String?, search: String?) =
-            Result.success(emptyList<Story>())
+        override suspend fun searchStandardEbooks(topic: String?, search: String?) = standardEbooksResult
         override suspend fun searchManga(search: String?, limit: Int, offset: Int) =
             Result.success(emptyList<Story>())
         override suspend fun publishStory(title: String, genre: String, synopsis: String, content: String, chapter: String) =
