@@ -58,9 +58,12 @@ fun ExploreScreen(
     providerStories: List<Story> = emptyList(),
     genres: List<GenreCategory> = emptyList(),
     writers: List<Writer> = emptyList(),
+    followedGenres: Set<String> = emptySet(),
     isSearchingProvider: Boolean = false,
     providerErrorMessage: String? = null,
     onSearchProvider: (StoryCatalog, String) -> Unit = { _, _ -> },
+    onGenreSelected: ((GenreCategory) -> Unit)? = null,
+    onWriterSelected: ((Writer) -> Unit)? = null,
     onStorySelected: (Story) -> Unit = {},
     onToggleBookmark: (Story) -> Unit = {}
 ) {
@@ -173,10 +176,15 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     rowGenres.forEach { genre ->
+                        val isFollowed = genre.name.trim().lowercase() in followedGenres
                         Surface(
                             onClick = {
-                                query = genre.name
-                                if (selectedCatalog != StoryCatalog.FABLE) onSearchProvider(selectedCatalog, genre.name)
+                                if (onGenreSelected != null) {
+                                    onGenreSelected(genre)
+                                } else {
+                                    query = genre.name
+                                    if (selectedCatalog != StoryCatalog.FABLE) onSearchProvider(selectedCatalog, genre.name)
+                                }
                             },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
@@ -191,15 +199,30 @@ fun ExploreScreen(
                                             listOf(Color(0xFF1E293B), Color(0xFF3B59F6))
                                         )
                                     )
-                                    .padding(14.dp),
-                                contentAlignment = Alignment.BottomStart
+                                    .padding(14.dp)
                             ) {
+                                if (isFollowed) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.White.copy(alpha = 0.22f),
+                                        modifier = Modifier.align(Alignment.TopEnd)
+                                    ) {
+                                        Text(
+                                            text = "Following",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     genre.name,
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
-                                    color = Color.White
+                                    color = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomStart)
                                 )
                             }
                         }
@@ -218,7 +241,13 @@ fun ExploreScreen(
                     items(writers, key = Writer::id) { writer ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(84.dp)) {
                             Surface(
-                                onClick = { query = writer.name },
+                                onClick = {
+                                    if (onWriterSelected != null) {
+                                        onWriterSelected(writer)
+                                    } else {
+                                        query = writer.name
+                                    }
+                                },
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                 border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),

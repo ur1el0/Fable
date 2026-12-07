@@ -1,5 +1,7 @@
 package com.example.fable.ui.screens
 
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,13 +15,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,17 +35,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.fable.domain.model.AvatarGlyph
 import com.example.fable.domain.model.Story
 import com.example.fable.domain.model.UserProfile
 import com.example.fable.ui.components.StoryCover
@@ -56,8 +66,14 @@ fun AccountScreen(
     onConfirmPasswordReset: (String, String) -> Unit,
     onSignOut: () -> Unit,
     onStorySelected: (Story) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    avatarGlyph: AvatarGlyph = AvatarGlyph.BOOK,
+    onSelectAvatarGlyph: (AvatarGlyph) -> Unit = {},
+    onEditStory: (storyId: String, title: String, genre: String, chapter: String, synopsis: String, content: String, onDone: () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteStory: (storyId: String, onDone: () -> Unit) -> Unit = { _, _ -> },
+    onDeleteAccount: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var isRegistration by rememberSaveable { mutableStateOf(false) }
     var isRecoveringPassword by rememberSaveable { mutableStateOf(false) }
     var isEditingProfile by rememberSaveable(state.user?.id) { mutableStateOf(false) }
@@ -67,6 +83,18 @@ fun AccountScreen(
     var handle by rememberSaveable(state.user?.id) { mutableStateOf(state.user?.handle.orEmpty()) }
     var bio by rememberSaveable(state.user?.id) { mutableStateOf(state.user?.bio.orEmpty()) }
     var resetToken by rememberSaveable { mutableStateOf("") }
+
+    var showAvatarPicker by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccountConfirm by rememberSaveable { mutableStateOf(false) }
+    var editingStory by remember { mutableStateOf<Story?>(null) }
+    var deletingStory by remember { mutableStateOf<Story?>(null) }
+    var isStoryMutationBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.noticeMessage) {
+        if (state.noticeMessage == "Profile saved.") {
+            isEditingProfile = false
+        }
+    }
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -88,6 +116,7 @@ fun AccountScreen(
                 when {
                     state.user != null -> SignedInAccount(
                         user = state.user,
+                        avatarGlyph = avatarGlyph,
                         isEditing = isEditingProfile,
                         isBusy = state.isBusy,
                         name = name,
@@ -96,6 +125,25 @@ fun AccountScreen(
                         onHandleChange = { handle = it.take(40) },
                         bio = bio,
                         onBioChange = { bio = it.take(500) },
+                        onOpenAvatarPicker = { showAvatarPicker = true },
+                        onShareProfile = {
+                            val displayName = state.user.name.ifBlank { "Fable Reader" }
+                            val handleLine = state.user.handle.takeIf(String::isNotBlank)?.let { " (@$it)" }.orEmpty()
+                            val summary = buildString {
+                                append("$displayName$handleLine on Fable")
+                                if (state.user.bio.isNotBlank()) {
+                                    append("\n")
+                                    append(state.user.bio)
+                                }
+                            }
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, summary)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share profile"))
+                            }
+                        },
                         onEdit = { isEditingProfile = true },
                         onSave = { onSaveProfile(name, handle, bio) },
                         onCancel = {
@@ -104,7 +152,8 @@ fun AccountScreen(
                             bio = state.user?.bio.orEmpty()
                             isEditingProfile = false
                         },
-                        onSignOut = onSignOut
+                        onSignOut = onSignOut,
+                        onDeleteAccount = { showDeleteAccountConfirm = true }
                     )
                     isRecoveringPassword -> PasswordRecoveryForm(
                         email = email,
@@ -158,7 +207,12 @@ fun AccountScreen(
                         Text("No published stories yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     else -> items(state.publishedStories, key = Story::id) { story ->
-                        PublishedStoryRow(story, onClick = { onStorySelected(story) })
+                        PublishedStoryRow(
+                            story = story,
+                            onClick = { onStorySelected(story) },
+                            onEdit = { editingStory = story },
+                            onDelete = { deletingStory = story }
+                        )
                     }
                 }
             }
@@ -174,10 +228,71 @@ fun AccountScreen(
             }
         }
     }
+
+    if (showAvatarPicker) {
+        AvatarPickerDialog(
+            selectedGlyph = avatarGlyph,
+            onSelect = onSelectAvatarGlyph,
+            onDismiss = { showAvatarPicker = false }
+        )
+    }
+
+    editingStory?.let { target ->
+        EditPublishedStoryDialog(
+            story = target,
+            isBusy = isStoryMutationBusy,
+            onSave = { updatedTitle, updatedGenre, updatedChapter, updatedSynopsis, updatedContent ->
+                isStoryMutationBusy = true
+                onEditStory(
+                    target.id,
+                    updatedTitle,
+                    updatedGenre,
+                    updatedChapter,
+                    updatedSynopsis,
+                    updatedContent
+                ) {
+                    isStoryMutationBusy = false
+                    editingStory = null
+                }
+            },
+            onDismiss = { editingStory = null }
+        )
+    }
+
+    deletingStory?.let { target ->
+        ConfirmDeleteStoryDialog(
+            story = target,
+            isBusy = isStoryMutationBusy,
+            onConfirm = {
+                isStoryMutationBusy = true
+                onDeleteStory(target.id) {
+                    isStoryMutationBusy = false
+                    deletingStory = null
+                }
+            },
+            onDismiss = { deletingStory = null }
+        )
+    }
+
+    if (showDeleteAccountConfirm) {
+        ConfirmDeleteAccountDialog(
+            isBusy = state.isBusy,
+            onConfirm = {
+                showDeleteAccountConfirm = false
+                onDeleteAccount()
+            },
+            onDismiss = { showDeleteAccountConfirm = false }
+        )
+    }
 }
 
 @Composable
-private fun PublishedStoryRow(story: Story, onClick: () -> Unit) {
+private fun PublishedStoryRow(
+    story: Story,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,15 +300,34 @@ private fun PublishedStoryRow(story: Story, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             StoryCover(story, Modifier.size(width = 54.dp, height = 74.dp))
             Spacer(Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(story.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(story.genre, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(story.synopsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Column {
+                IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Edit ${story.title}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete ${story.title}",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -316,6 +450,7 @@ private fun PasswordRecoveryForm(
 @Composable
 private fun SignedInAccount(
     user: UserProfile,
+    avatarGlyph: AvatarGlyph,
     isEditing: Boolean,
     isBusy: Boolean,
     name: String,
@@ -324,14 +459,43 @@ private fun SignedInAccount(
     onHandleChange: (String) -> Unit,
     bio: String,
     onBioChange: (String) -> Unit,
+    onOpenAvatarPicker: () -> Unit,
+    onShareProfile: () -> Unit,
     onEdit: () -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Your account", style = MaterialTheme.typography.headlineMedium)
-        Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                onClick = onOpenAvatarPicker,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.size(60.dp)
+            ) {
+                Icon(
+                    imageVector = avatarGlyph.iconVector(),
+                    contentDescription = "Change profile icon (${avatarGlyph.label})",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Your account", style = MaterialTheme.typography.headlineSmall)
+                Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Tap icon to customize",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
         if (isEditing) {
             OutlinedTextField(name, onNameChange, modifier = Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
             OutlinedTextField(handle, onHandleChange, modifier = Modifier.fillMaxWidth(), label = { Text("Handle") }, singleLine = true)
@@ -342,11 +506,40 @@ private fun SignedInAccount(
             Text(name.ifBlank { user.name }, style = MaterialTheme.typography.titleLarge)
             if (handle.isNotBlank()) Text("@$handle", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (bio.isNotBlank()) Text(bio, style = MaterialTheme.typography.bodyLarge)
-            OutlinedButton(onClick = onEdit, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onEdit,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Edit profile")
+                }
+                OutlinedButton(
+                    onClick = onShareProfile,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Share", modifier = Modifier.padding(start = 6.dp))
+                }
+            }
         }
         OutlinedButton(onClick = onSignOut, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
             Text("Sign out", modifier = Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(
+            onClick = onDeleteAccount,
+            enabled = !isBusy,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Outlined.Delete, contentDescription = null)
+            Text("Delete account", modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

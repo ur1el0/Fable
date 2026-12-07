@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,10 +54,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fable.FableApplication
+import com.example.fable.domain.model.AvatarGlyph
 import com.example.fable.domain.model.ContentFormat
+import com.example.fable.domain.model.GenreCategory
 import com.example.fable.domain.model.SourceProvider
+import com.example.fable.domain.model.Writer
 import com.example.fable.ui.screens.AccountScreen
+import com.example.fable.ui.screens.AuthorDetailScreen
 import com.example.fable.ui.screens.ExploreScreen
+import com.example.fable.ui.screens.GenreDetailScreen
 import com.example.fable.ui.screens.LibraryScreen
 import com.example.fable.ui.screens.MangaReaderScreen
 import com.example.fable.ui.screens.SettingsScreen
@@ -67,11 +73,14 @@ import com.example.fable.ui.screens.WriteScreen
 import com.example.fable.ui.viewmodel.AccountViewModel
 import com.example.fable.ui.viewmodel.FableViewModel
 import com.example.fable.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.launch
 
 private sealed interface AppDestination {
     data class Tabs(val index: Int) : AppDestination
     data object Account : AppDestination
     data object Settings : AppDestination
+    data class GenreDetail(val genre: GenreCategory) : AppDestination
+    data class AuthorDetail(val writer: Writer) : AppDestination
     data class StoryDetail(val storyId: String) : AppDestination
     data class StoryReader(val storyId: String) : AppDestination
 }
@@ -113,22 +122,47 @@ fun FableApp(modifier: Modifier = Modifier) {
         )
     )
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val followedGenres by application.userDiscoveryPrefsRepository.followedGenres.collectAsStateWithLifecycle()
     val selectedStory = state.selectedStory
+    var selectedGenre by remember { mutableStateOf<GenreCategory?>(null) }
+    var selectedWriter by remember { mutableStateOf<Writer?>(null) }
     var accountOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    var avatarGlyph by remember(accountState.user?.id) {
+        mutableStateOf(
+            accountState.user?.id?.let(application.userDiscoveryPrefsRepository::getAvatarGlyph)
+                ?: AvatarGlyph.BOOK
+        )
+    }
 
     val destination = when {
         accountOpen -> AppDestination.Account
         settingsOpen -> AppDestination.Settings
         selectedStory != null && state.isReaderOpen -> AppDestination.StoryReader(selectedStory.id)
         selectedStory != null -> AppDestination.StoryDetail(selectedStory.id)
+        selectedGenre != null -> AppDestination.GenreDetail(selectedGenre!!)
+        selectedWriter != null -> AppDestination.AuthorDetail(selectedWriter!!)
         else -> AppDestination.Tabs(selectedTab)
     }
 
     LaunchedEffect(accountState.user?.id) {
         viewModel.setShelfOwner(accountState.user?.id)
+    }
+
+    LaunchedEffect(accountOpen) {
+        if (accountOpen && accountState.user != null) {
+            accountViewModel.refreshPublishedStories()
+        }
+    }
+
+    LaunchedEffect(state.lastPublishedStory?.id) {
+        if (state.lastPublishedStory != null) {
+            accountViewModel.refreshPublishedStories()
+        }
     }
 
     LaunchedEffect(selectedTab, accountState.user?.id) {
@@ -228,6 +262,17 @@ fun FableApp(modifier: Modifier = Modifier) {
             enabled = selectedStory != null && !accountOpen && !settingsOpen,
             onBack = viewModel::navigateBackFromStory
         )
+        BackHandler(
+            enabled = selectedGenre != null && selectedStory == null && !accountOpen && !settingsOpen,
+            onBack = { selectedGenre = null }
+        )
+        BackHandler(
+            enabled = selectedWriter != null && selectedGenre == null && selectedStory == null && !accountOpen && !settingsOpen,
+            onBack = {
+                selectedWriter = null
+                viewModel.clearAuthorSearch()
+            }
+        )
 
         AnimatedContent(
             targetState = destination,
@@ -241,6 +286,13 @@ fun FableApp(modifier: Modifier = Modifier) {
                 AppDestination.Account -> AccountScreen(
                     modifier = Modifier.padding(innerPadding),
                     state = accountState,
+                    avatarGlyph = avatarGlyph,
+                    onSelectAvatarGlyph = { glyph ->
+                        avatarGlyph = glyph
+                        accountState.user?.id?.let { uid ->
+                            application.userDiscoveryPrefsRepository.setAvatarGlyph(uid, glyph)
+                        }
+                    },
                     onBack = { accountOpen = false },
                     onSignIn = accountViewModel::signIn,
                     onRegister = accountViewModel::register,
@@ -248,6 +300,42 @@ fun FableApp(modifier: Modifier = Modifier) {
                     onRequestPasswordReset = accountViewModel::requestPasswordReset,
                     onConfirmPasswordReset = accountViewModel::confirmPasswordReset,
                     onSignOut = accountViewModel::signOut,
+                    onDeleteAccount = {
+                        accountViewModel.deleteAccount(onDeleted = { accountOpen = false })
+                    },
+                    onEditStory = { storyId, title, genre, chapter, synopsis, content, onDone ->
+                        viewModel.updatePublishedStory(
+                            storyId = storyId,
+                            title = title,
+                            genre = genre,
+                            chapter = chapter,
+                            synopsis = synopsis,
+                            content = content,
+                            onSuccess = { updated ->
+                                accountViewModel.onStoryUpdated(updated)
+                                coroutineScope.launch { snackbarHostState.showSnackbar("Story updated.") }
+                                onDone()
+                            },
+                            onError = { message ->
+                                coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+                                onDone()
+                            }
+                        )
+                    },
+                    onDeleteStory = { storyId, onDone ->
+                        viewModel.deletePublishedStory(
+                            storyId = storyId,
+                            onSuccess = {
+                                accountViewModel.onStoryDeleted(storyId)
+                                coroutineScope.launch { snackbarHostState.showSnackbar("Story deleted.") }
+                                onDone()
+                            },
+                            onError = { message ->
+                                coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+                                onDone()
+                            }
+                        )
+                    },
                     onStorySelected = { story ->
                         accountOpen = false
                         settingsOpen = false
@@ -336,6 +424,30 @@ fun FableApp(modifier: Modifier = Modifier) {
                         )
                     }
                 }
+                is AppDestination.GenreDetail -> GenreDetailScreen(
+                    genre = target.genre,
+                    stories = state.stories,
+                    isFollowed = target.genre.name.trim().lowercase() in followedGenres,
+                    onBack = { selectedGenre = null },
+                    onToggleFollow = { application.userDiscoveryPrefsRepository.toggleFollowGenre(target.genre.name) },
+                    onStorySelected = viewModel::openStory,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    modifier = Modifier.padding(innerPadding)
+                )
+                is AppDestination.AuthorDetail -> AuthorDetailScreen(
+                    writer = target.writer,
+                    works = state.authorSearchResults,
+                    isSearching = state.isSearchingAuthor,
+                    errorMessage = state.authorSearchError,
+                    onBack = {
+                        selectedWriter = null
+                        viewModel.clearAuthorSearch()
+                    },
+                    onSearchAuthorWorks = viewModel::searchAuthorWorks,
+                    onStorySelected = viewModel::openStory,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    modifier = Modifier.padding(innerPadding)
+                )
                 is AppDestination.Tabs -> when (target.index) {
                     0 -> LibraryScreen(
                         modifier = Modifier.padding(innerPadding),
@@ -355,9 +467,12 @@ fun FableApp(modifier: Modifier = Modifier) {
                         providerStories = state.providerStories,
                         genres = state.genres,
                         writers = state.writers,
+                        followedGenres = followedGenres,
                         isSearchingProvider = state.isSearchingProvider,
                         providerErrorMessage = state.providerErrorMessage,
                         onSearchProvider = viewModel::searchProvider,
+                        onGenreSelected = { genre -> selectedGenre = genre },
+                        onWriterSelected = { writer -> selectedWriter = writer },
                         onStorySelected = viewModel::openStory,
                         onToggleBookmark = viewModel::toggleBookmark
                     )
@@ -366,8 +481,26 @@ fun FableApp(modifier: Modifier = Modifier) {
                         isSignedIn = accountState.user != null,
                         isPublishing = state.isPublishing,
                         publishErrorMessage = state.publishErrorMessage,
+                        initialDraft = remember { application.writerDraftRepository.read() },
+                        availableGenres = state.genres.map(GenreCategory::name),
+                        lastPublishedStory = state.lastPublishedStory,
+                        onDraftChanged = application.writerDraftRepository::save,
+                        onClearDraft = application.writerDraftRepository::clear,
+                        onDismissPublishedStory = viewModel::dismissPublishedStory,
+                        onReadPublishedStory = { story ->
+                            viewModel.dismissPublishedStory()
+                            viewModel.openStory(story)
+                        },
                         onSignIn = { accountOpen = true },
-                        onPublish = viewModel::publishStory
+                        onPublish = { title, genre, chapter, synopsis, content ->
+                            viewModel.publishStory(
+                                title = title,
+                                genre = genre,
+                                synopsis = synopsis,
+                                content = content,
+                                chapter = chapter
+                            )
+                        }
                     )
                     else -> ShelfScreen(
                         modifier = Modifier.padding(innerPadding),
