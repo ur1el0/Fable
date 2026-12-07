@@ -12,15 +12,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChapterEntity::class,
         ShelfStateEntity::class,
         ReadingSessionEntity::class,
-        ReadingStatsEntity::class
+        ReadingStatsEntity::class,
+        AnnotationEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(FableTypeConverters::class)
 abstract class FableDatabase : RoomDatabase() {
     abstract fun storyDao(): StoryDao
     abstract fun readingStatsDao(): ReadingStatsDao
+    abstract fun annotationDao(): AnnotationDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -79,6 +81,33 @@ abstract class FableDatabase : RoomDatabase() {
                         `updatedAtUtc` TEXT NOT NULL,
                         PRIMARY KEY(`ownerId`)
                     )""".trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `annotations` (
+                        `id` TEXT NOT NULL,
+                        `ownerId` TEXT NOT NULL,
+                        `storyId` TEXT NOT NULL,
+                        `chapterNumber` INTEGER NOT NULL,
+                        `paragraphIndex` INTEGER NOT NULL,
+                        `selectedText` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `color` TEXT NOT NULL,
+                        `createdAtUtc` TEXT NOT NULL,
+                        `updatedAtUtc` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_annotations_ownerId_storyId_chapterNumber` " +
+                        "ON `annotations` (`ownerId`, `storyId`, `chapterNumber`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_annotations_storyId` ON `annotations` (`storyId`)"
                 )
             }
         }

@@ -22,10 +22,12 @@ import com.example.fable.data.local.SharedPreferencesServerConfigRepository
 import com.example.fable.data.local.StoryDao
 import com.example.fable.data.remote.FableApiService
 import com.example.fable.data.repository.RemoteAccountRepository
+import com.example.fable.data.repository.RoomAnnotationRepository
 import com.example.fable.data.repository.RoomReadingStatsRepository
 import com.example.fable.data.repository.RoomStoryRepository
 import com.example.fable.domain.audio.AudioNarrator
 import com.example.fable.domain.repository.AccountRepository
+import com.example.fable.domain.repository.AnnotationRepository
 import com.example.fable.domain.repository.AppSettingsRepository
 import com.example.fable.domain.repository.ReaderPreferencesRepository
 import com.example.fable.domain.repository.ReadingStatsRepository
@@ -55,6 +57,8 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var readingStatsRepository: ReadingStatsRepository
         private set
+    lateinit var annotationRepository: AnnotationRepository
+        private set
     lateinit var readerPreferencesRepository: ReaderPreferencesRepository
         private set
     lateinit var audioNarrator: AudioNarrator
@@ -69,7 +73,11 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
             applicationContext,
             FableDatabase::class.java,
             "fable.db"
-        ).addMigrations(FableDatabase.MIGRATION_1_2, FableDatabase.MIGRATION_2_3).build()
+        ).addMigrations(
+            FableDatabase.MIGRATION_1_2,
+            FableDatabase.MIGRATION_2_3,
+            FableDatabase.MIGRATION_3_4
+        ).build()
         storyDao = database.storyDao()
         sessionStore = SecureSessionStore(applicationContext)
         deviceIdentityStore = DeviceIdentityStore(applicationContext)
@@ -96,6 +104,7 @@ class FableApplication : Application(), SingletonImageLoader.Factory {
             dao = database.readingStatsDao(),
             accessTokenProvider = sessionStore::readAccessToken
         )
+        annotationRepository = RoomAnnotationRepository(database.annotationDao())
         readerPreferencesRepository = SharedPreferencesReaderPreferencesRepository(applicationContext)
         audioNarrator = AndroidAudioNarrator(applicationContext)
     }
