@@ -37,16 +37,17 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 
 class FableApiService(
     private val baseUrlProvider: () -> String,
-    private val client: OkHttpClient = OkHttpClient(),
+    private val client: OkHttpClient = defaultHttpClient(),
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val accessTokenProvider: () -> String? = { null }
 ) : ReadingStatsRemoteDataSource {
     constructor(
         baseUrl: String,
-        client: OkHttpClient = OkHttpClient(),
+        client: OkHttpClient = defaultHttpClient(),
         json: Json = Json { ignoreUnknownKeys = true },
         accessTokenProvider: () -> String? = { null }
     ) : this(
@@ -319,6 +320,15 @@ class FableApiService(
             else -> null
         }
     }.getOrNull()
+
+    companion object {
+        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
 }
 
 class FableApiException(val statusCode: Int, message: String) : Exception(message)
