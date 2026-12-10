@@ -134,7 +134,17 @@ fun StoryReaderScreen(
     var isAnnotationsListOpen by rememberSaveable { mutableStateOf(false) }
     var editingDraft by remember(story.id) { mutableStateOf<AnnotationEditorDraft?>(null) }
     var quoteCardTarget by remember(story.id) { mutableStateOf<QuoteCardPayload?>(null) }
-    var customBrightness by remember(story.id) { mutableStateOf<Float?>(null) }
+    var customBrightness by remember(story.id, readerPreferences.brightnessOverride) {
+        mutableStateOf(readerPreferences.brightnessOverride)
+    }
+
+    LaunchedEffect(customBrightness) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val attrs = window.attributes
+        attrs.screenBrightness = customBrightness?.coerceIn(0.05f, 1.0f)
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = attrs
+    }
     var visibleChapterNumber by remember(story.id) { mutableIntStateOf(chapterNumber) }
     val continuousListState = rememberLazyListState()
     val pacingEngine = remember(story.id) {
@@ -325,17 +335,16 @@ fun StoryReaderScreen(
             preferences = readerPreferences,
             showLayoutOptions = isProseStory,
             onPreferencesChanged = onReaderPreferencesChanged,
-            onReset = onResetReaderPreferences,
+            onReset = {
+                customBrightness = null
+                onResetReaderPreferences()
+            },
             onDismiss = { isDisplayOptionsOpen = false },
             brightness = customBrightness,
             onBrightnessChanged = { level ->
-                customBrightness = level
-                val window = (context as? Activity)?.window
-                if (window != null) {
-                    val attrs = window.attributes
-                    attrs.screenBrightness = level.coerceIn(0.05f, 1.0f)
-                    window.attributes = attrs
-                }
+                val clamped = level.coerceIn(0.05f, 1.0f)
+                customBrightness = clamped
+                onReaderPreferencesChanged(readerPreferences.copy(brightnessOverride = clamped))
             },
             selectedVoiceLabel = selectedVoiceLabel,
             showNarratorVoice = showAudioControls,

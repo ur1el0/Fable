@@ -403,8 +403,8 @@ fun MangaExternalReleaseView(
             Spacer(Modifier.width(8.dp))
             Text("Open official release")
         }
-        if (launchError != null) {
-            Text(launchError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        launchError?.let { errorText ->
+            Text(errorText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }

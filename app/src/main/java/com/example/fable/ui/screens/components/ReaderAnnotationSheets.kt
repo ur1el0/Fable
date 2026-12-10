@@ -468,9 +468,9 @@ fun QuoteCardShareSheet(
                 }
             }
 
-            if (statusMessage != null) {
+            statusMessage?.let { message ->
                 Text(
-                    statusMessage!!,
+                    message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
