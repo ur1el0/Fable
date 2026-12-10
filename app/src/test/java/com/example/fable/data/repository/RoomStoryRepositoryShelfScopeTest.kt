@@ -116,6 +116,10 @@ class RoomStoryRepositoryShelfScopeTest {
             this.shelves.value = this.shelves.value.filterKeys { it.second != storyId }
         }
 
+        override suspend fun deleteShelfStatesForOwner(ownerId: String) {
+            this.shelves.value = this.shelves.value.filterKeys { it.first != ownerId }
+        }
+
         override fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>> =
             shelves.map { states -> states.values.filter { it.ownerId == ownerId } }
 

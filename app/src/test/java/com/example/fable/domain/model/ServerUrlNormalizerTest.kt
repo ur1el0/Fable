@@ -62,4 +62,22 @@ class ServerUrlNormalizerTest {
             assertTrue("Expected failure for '$input'", ServerUrlNormalizer.normalize(input, allowCleartextHttp = true).isFailure)
         }
     }
+
+    @Test
+    fun rejectsPrivateAndLoopbackHttpsHostsWhenCleartextIsDisabled() {
+        val blockedInRelease = listOf(
+            "https://localhost/api/v1",
+            "https://127.0.0.1/api/v1",
+            "https://192.168.1.50/api/v1",
+            "https://10.0.0.5/api/v1",
+            "https://172.16.0.10/api/v1",
+            "https://169.254.169.254/api/v1",
+            "https://[::1]/api/v1"
+        )
+
+        blockedInRelease.forEach { input ->
+            val result = ServerUrlNormalizer.normalize(input, allowCleartextHttp = false)
+            assertTrue("Expected release rejection for '$input'", result.isFailure)
+        }
+    }
 }

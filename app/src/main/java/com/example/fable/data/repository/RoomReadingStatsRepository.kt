@@ -8,6 +8,7 @@ import com.example.fable.data.local.toRequestDto
 import com.example.fable.data.remote.ReadingStatsRemoteDataSource
 import com.example.fable.domain.model.ReadingStats
 import com.example.fable.domain.repository.ReadingStatsRepository
+import com.example.fable.domain.util.suspendRunCatching
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -30,9 +31,9 @@ class RoomReadingStatsRepository(
         storyId: String,
         secondsRead: Int,
         isCompleted: Boolean
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(ownerId.isNotBlank()) { "A shelf owner is required to record a reading session." }
-        if (secondsRead < MIN_SESSION_SECONDS) return@runCatching
+        if (secondsRead < MIN_SESSION_SECONDS) return@suspendRunCatching
         val normalizedStoryId = normalizeStoryIdForBackend(storyId)
         dao.insertSession(
             ReadingSessionEntity(
@@ -46,9 +47,9 @@ class RoomReadingStatsRepository(
         )
     }
 
-    override suspend fun sync(ownerId: String): Result<Unit> = runCatching {
-        if (ownerId.isBlank() || ownerId == GUEST_OWNER_ID) return@runCatching
-        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@runCatching
+    override suspend fun sync(ownerId: String): Result<Unit> = suspendRunCatching {
+        if (ownerId.isBlank() || ownerId == GUEST_OWNER_ID) return@suspendRunCatching
+        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@suspendRunCatching
 
         syncMutex.withLock sync@{
             for (session in dao.getPendingSessions(ownerId)) {
@@ -58,6 +59,7 @@ class RoomReadingStatsRepository(
                     if (accessTokenProvider() != token) return@sync
                     dao.deleteSession(ownerId, session.id)
                 } catch (exception: Exception) {
+                    if (exception is kotlinx.coroutines.CancellationException) throw exception
                     if (isUnrecoverablePayloadError(exception)) {
                         dao.deleteSession(ownerId, session.id)
                     } else {
@@ -71,6 +73,12 @@ class RoomReadingStatsRepository(
             if (accessTokenProvider() != token) return@sync
             dao.upsertStats(stats.toEntity(ownerId, Instant.now().toString()))
         }
+    }
+
+    override suspend fun clearForOwner(ownerId: String) {
+        if (ownerId.isBlank()) return
+        dao.deleteSessionsForOwner(ownerId)
+        dao.deleteStatsForOwner(ownerId)
     }
 
     private fun normalizeStoryIdForBackend(storyId: String): String {

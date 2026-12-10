@@ -35,6 +35,9 @@ interface StoryDao {
     @Query("DELETE FROM shelf_states WHERE storyId = :storyId")
     suspend fun deleteShelfStatesForStory(storyId: String)
 
+    @Query("DELETE FROM shelf_states WHERE ownerId = :ownerId")
+    suspend fun deleteShelfStatesForOwner(ownerId: String)
+
     @Query("SELECT * FROM shelf_states WHERE ownerId = :ownerId")
     fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>>
 

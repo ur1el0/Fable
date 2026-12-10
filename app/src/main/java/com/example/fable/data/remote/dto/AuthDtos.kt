@@ -53,7 +53,10 @@ data class PasswordResetConfirmRequestDto(
 )
 
 @Serializable
-data class PasswordResetAcceptedDto(val message: String = "")
+data class PasswordResetAcceptedDto(
+    val message: String = "",
+    val recoveryToken: String? = null
+)
 
 fun UserDto.toDomain() = UserProfile(
     id = id,

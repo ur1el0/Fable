@@ -23,6 +23,7 @@ import com.example.fable.domain.model.SourceProvider
 import com.example.fable.domain.model.UpdateFeed
 import com.example.fable.domain.model.Writer
 import com.example.fable.domain.repository.StoryRepository
+import com.example.fable.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +74,7 @@ class RoomStoryRepository(
     override fun observeChapters(storyId: String): Flow<List<Chapter>> =
         dao.observeChapters(storyId).map { entities -> entities.map { it.toDomain() } }
 
-    override suspend fun refreshStories(genre: String?, search: String?): Result<Unit> = runCatching {
+    override suspend fun refreshStories(genre: String?, search: String?): Result<Unit> = suspendRunCatching {
         val remote = api.fetchStories(genre = genre, search = search)
         if (remote.isNotEmpty()) {
             val existing = dao.getStories(remote.map { it.id }).associateBy(StoryEntity::id)
@@ -81,12 +82,12 @@ class RoomStoryRepository(
         }
     }
 
-    override suspend fun refreshStory(storyId: String): Result<Unit> = runCatching {
+    override suspend fun refreshStory(storyId: String): Result<Unit> = suspendRunCatching {
         val existing = dao.getStory(storyId)
         val provider = SourceProvider.fromWireValue(existing?.sourceProvider.orEmpty())
         val gutenbergId = resolveGutenbergId(existing, storyId)
         if (existing != null && (provider == SourceProvider.GUTENBERG || gutenbergId != null)) {
-            return@runCatching
+            return@suspendRunCatching
         }
         val remote = when {
             provider == SourceProvider.GUTENBERG || gutenbergId != null ->
@@ -109,7 +110,7 @@ class RoomStoryRepository(
         }
     }
 
-    override suspend fun refreshChapters(storyId: String): Result<Unit> = runCatching {
+    override suspend fun refreshChapters(storyId: String): Result<Unit> = suspendRunCatching {
         var story = dao.getStory(storyId)
         if (story == null) {
             refreshStory(storyId).getOrThrow()
@@ -132,7 +133,7 @@ class RoomStoryRepository(
         hydrateStoryFromChapters(storyId, chapters)
     }
 
-    override suspend fun refreshChapter(storyId: String, chapterNumber: Int): Result<Unit> = runCatching {
+    override suspend fun refreshChapter(storyId: String, chapterNumber: Int): Result<Unit> = suspendRunCatching {
         var story = dao.getStory(storyId)
         if (story == null) {
             refreshStory(storyId).getOrThrow()
@@ -177,13 +178,13 @@ class RoomStoryRepository(
         }
     }
 
-    override suspend fun searchGutenberg(topic: String?, search: String?): Result<List<Story>> = runCatching {
+    override suspend fun searchGutenberg(topic: String?, search: String?): Result<List<Story>> = suspendRunCatching {
         val remote = api.fetchGutenbergStories(topic = topic, search = search)
         val persisted = persistStories(remote)
         persisted.map { it.toDomain() }
     }
 
-    override suspend fun searchStandardEbooks(topic: String?, search: String?): Result<List<Story>> = runCatching {
+    override suspend fun searchStandardEbooks(topic: String?, search: String?): Result<List<Story>> = suspendRunCatching {
         val remote = api.fetchStandardEbooksStories(topic = topic, search = search)
         val persisted = persistStories(remote)
         persisted.map { it.toDomain() }
@@ -193,7 +194,7 @@ class RoomStoryRepository(
         search: String?,
         limit: Int,
         offset: Int
-    ): Result<List<Story>> = runCatching {
+    ): Result<List<Story>> = suspendRunCatching {
         val remote = api.fetchMangaStories(search = search, limit = limit.coerceIn(1, 50), offset = offset.coerceAtLeast(0))
         val persisted = persistStories(remote)
         persisted.map { it.toDomain() }
@@ -205,7 +206,7 @@ class RoomStoryRepository(
         synopsis: String,
         content: String,
         chapter: String
-    ): Result<Story> = runCatching {
+    ): Result<Story> = suspendRunCatching {
         val trimmedContent = content.trim()
         val readTimeMinutes = (trimmedContent.split(Regex("\\s+")).count(String::isNotBlank) / 200).coerceAtLeast(1)
         val remote = api.createStory(
@@ -230,7 +231,7 @@ class RoomStoryRepository(
         chapter: String,
         synopsis: String,
         content: String
-    ): Result<Story> = runCatching {
+    ): Result<Story> = suspendRunCatching {
         val trimmedContent = content.trim()
         val readTimeMinutes = (trimmedContent.split(Regex("\\s+")).count(String::isNotBlank) / 200).coerceAtLeast(1)
         val remote = api.updateStory(
@@ -249,7 +250,7 @@ class RoomStoryRepository(
         remote.toDomain()
     }
 
-    override suspend fun deleteStory(storyId: String): Result<Unit> = runCatching {
+    override suspend fun deleteStory(storyId: String): Result<Unit> = suspendRunCatching {
         api.deleteStory(storyId)
         dao.deleteChapters(storyId)
         dao.deleteShelfStatesForStory(storyId)
@@ -261,10 +262,10 @@ class RoomStoryRepository(
         shelfMutationMutex.withLock { activeShelfOwnerId.value = nextOwnerId }
     }
 
-    override suspend fun syncShelf(): Result<Unit> = runCatching {
+    override suspend fun syncShelf(): Result<Unit> = suspendRunCatching {
         val ownerId = activeShelfOwnerId.value
-        if (ownerId == GUEST_OWNER_ID) return@runCatching
-        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@runCatching
+        if (ownerId == GUEST_OWNER_ID) return@suspendRunCatching
+        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@suspendRunCatching
 
         shelfSyncMutex.withLock sync@{
             val remoteItems = api.fetchShelf(deviceId, token)
@@ -301,10 +302,10 @@ class RoomStoryRepository(
         }
     }
 
-    override suspend fun syncShelfState(storyId: String): Result<Unit> = runCatching {
+    override suspend fun syncShelfState(storyId: String): Result<Unit> = suspendRunCatching {
         val ownerId = activeShelfOwnerId.value
-        if (ownerId == GUEST_OWNER_ID) return@runCatching
-        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@runCatching
+        if (ownerId == GUEST_OWNER_ID) return@suspendRunCatching
+        val token = accessTokenProvider()?.takeIf(String::isNotBlank) ?: return@suspendRunCatching
 
         shelfSyncMutex.withLock sync@{
             if (!isCurrentShelfSession(ownerId, token)) return@sync
@@ -407,7 +408,7 @@ class RoomStoryRepository(
     private fun resolveGutenbergId(story: StoryEntity?, storyId: String): Int? =
         story?.providerId?.toIntOrNull() ?: gutenbergIdForStoryId(storyId)
 
-    override suspend fun toggleBookmark(storyId: String): Result<Boolean> = runCatching {
+    override suspend fun toggleBookmark(storyId: String): Result<Boolean> = suspendRunCatching {
         shelfMutationMutex.withLock {
             val ownerId = activeShelfOwnerId.value
             val story = requireNotNull(dao.getStory(storyId)) { "Story is not cached." }
@@ -428,7 +429,7 @@ class RoomStoryRepository(
         currentPage: Int,
         chapterId: String?,
         chapterNumber: Int?
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         shelfMutationMutex.withLock {
             val ownerId = activeShelfOwnerId.value
             val story = requireNotNull(dao.getStory(storyId)) { "Story is not cached." }
@@ -452,7 +453,7 @@ class RoomStoryRepository(
 
     override suspend fun fetchTopAuthors(): List<Writer> = api.fetchTopAuthors().map { it.toDomain() }
 
-    override suspend fun refreshUpdateFeed(): Result<UpdateFeed> = runCatching {
+    override suspend fun refreshUpdateFeed(): Result<UpdateFeed> = suspendRunCatching {
         val feed = api.fetchUpdateFeed()
         val updates = feed.toDomain()
         val remoteStories = listOfNotNull(feed.taleOfTheDay, feed.curatorSpotlight) + feed.recentSubmissions
@@ -476,7 +477,7 @@ class RoomStoryRepository(
 
         storyIds.filterNot(cachedIds::contains).forEach { storyId ->
             if (activeShelfOwnerId.value != ownerId) return
-            val remote = runCatching {
+            val remote = suspendRunCatching {
                 val gutenbergId = gutenbergIdForStoryId(storyId)
                 if (gutenbergId != null) api.fetchGutenbergStory(gutenbergId) else api.fetchStory(storyId)
             }.getOrNull() ?: return@forEach

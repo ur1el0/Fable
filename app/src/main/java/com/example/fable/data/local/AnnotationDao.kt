@@ -18,4 +18,7 @@ interface AnnotationDao {
 
     @Query("DELETE FROM annotations WHERE ownerId = :ownerId AND id = :annotationId")
     suspend fun delete(ownerId: String, annotationId: String)
+
+    @Query("DELETE FROM annotations WHERE ownerId = :ownerId")
+    suspend fun deleteAllForOwner(ownerId: String)
 }

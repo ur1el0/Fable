@@ -10,8 +10,9 @@ interface AccountRepository {
     suspend fun signIn(email: String, password: String): Result<UserProfile>
     suspend fun register(email: String, password: String, name: String, handle: String): Result<UserProfile>
     suspend fun updateProfile(name: String, handle: String, bio: String): Result<UserProfile>
-    suspend fun requestPasswordReset(email: String): Result<Unit>
+    suspend fun requestPasswordReset(email: String): Result<String?>
     suspend fun confirmPasswordReset(token: String, newPassword: String): Result<Unit>
     suspend fun signOut(): Result<Unit>
     suspend fun deleteAccount(): Result<Unit>
+    fun clearLocalSession() = Unit
 }

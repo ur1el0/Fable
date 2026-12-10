@@ -13,4 +13,5 @@ interface ReadingStatsRepository {
     ): Result<Unit>
 
     suspend fun sync(ownerId: String): Result<Unit>
+    suspend fun clearForOwner(ownerId: String) = Unit
 }

@@ -444,6 +444,44 @@ class FableApiServiceTest {
         assertEquals("Bearer jwt-token", deleteAccountReq.header("Authorization"))
     }
 
+    @Test
+    fun publicCatalogEndpointsDoNotSendBearerAuthorizationHeader() = runTest {
+        val recorder = JsonResponseInterceptor(body = "[]")
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "secret-production-jwt" }
+        )
+
+        service.fetchStories()
+        service.fetchGutenbergStories()
+        service.fetchStandardEbooksStories()
+        service.fetchMangaStories()
+        service.fetchGenres()
+        service.fetchTopAuthors()
+
+        assertEquals(6, recorder.requests.size)
+        recorder.requests.forEach { req ->
+            assertNull("Public route ${req.url.encodedPath} must not send Authorization", req.header("Authorization"))
+        }
+    }
+
+    @Test
+    fun fetchCurrentUserSendsBearerAuthorizationHeader() = runTest {
+        val recorder = JsonResponseInterceptor(
+            body = """{"id":"u1","email":"a@b.com","name":"Reader","handle":"reader","bio":""}"""
+        )
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "secret-production-jwt" }
+        )
+
+        service.fetchCurrentUser()
+
+        assertEquals("Bearer secret-production-jwt", recorder.requests.single().header("Authorization"))
+    }
+
     private fun service(interceptor: JsonResponseInterceptor) = FableApiService(
         baseUrl = "https://fable.test/api/v1/",
         client = OkHttpClient.Builder().addInterceptor(interceptor).build()

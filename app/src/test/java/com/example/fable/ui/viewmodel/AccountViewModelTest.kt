@@ -130,6 +130,30 @@ class AccountViewModelTest {
         }
     }
 
+    @Test
+    fun clearSessionForServerSwitchClearsUserAndSession() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            var clearedLocalSession = false
+            val repo = object : AccountRepository by FakeAccountRepository(loadStories = { Result.success(listOf(story("s1"))) }) {
+                override fun clearLocalSession() {
+                    clearedLocalSession = true
+                }
+            }
+            val viewModel = AccountViewModel(repo)
+            viewModel.signIn("reader@example.com", "password")
+            advanceUntilIdle()
+
+            viewModel.clearSessionForServerSwitch()
+
+            assertTrue(clearedLocalSession)
+            assertNull(viewModel.uiState.value.user)
+            assertTrue(viewModel.uiState.value.publishedStories.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class FakeAccountRepository(
         private val deleteResult: Result<Unit> = Result.success(Unit),
         private val loadStories: suspend () -> Result<List<Story>>
@@ -147,7 +171,7 @@ class AccountViewModelTest {
 
         override suspend fun updateProfile(name: String, handle: String, bio: String) = Result.success(USER)
 
-        override suspend fun requestPasswordReset(email: String) = Result.success(Unit)
+        override suspend fun requestPasswordReset(email: String) = Result.success<String?>(null)
 
         override suspend fun confirmPasswordReset(token: String, newPassword: String) = Result.success(Unit)
 

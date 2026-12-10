@@ -46,6 +46,11 @@ class SharedPreferencesUserDiscoveryPrefsRepository(
         preferences.edit().putString(avatarKey(userId), glyph.id).apply()
     }
 
+    override fun clearAvatarGlyph(userId: String) {
+        if (userId.isBlank()) return
+        preferences.edit().remove(avatarKey(userId)).apply()
+    }
+
     private fun readFollowedGenres(): Set<String> =
         preferences.getStringSet(KEY_FOLLOWED_GENRES, emptySet())
             .orEmpty()

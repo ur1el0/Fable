@@ -71,5 +71,9 @@ class RoomAnnotationRepositoryTest {
                 if (existing?.ownerId == ownerId) remove(annotationId)
             }
         }
+
+        override suspend fun deleteAllForOwner(ownerId: String) {
+            state.value = state.value.filterValues { it.ownerId != ownerId }
+        }
     }
 }

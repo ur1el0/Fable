@@ -23,4 +23,8 @@ class RoomAnnotationRepository(
     override suspend fun delete(ownerId: String, annotationId: String) {
         dao.delete(ownerId, annotationId)
     }
+
+    override suspend fun deleteAllForOwner(ownerId: String) {
+        dao.deleteAllForOwner(ownerId)
+    }
 }

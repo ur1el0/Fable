@@ -9,4 +9,5 @@ interface UserDiscoveryPrefsRepository {
     fun isGenreFollowed(genreName: String): Boolean
     fun getAvatarGlyph(userId: String): AvatarGlyph
     fun setAvatarGlyph(userId: String, glyph: AvatarGlyph)
+    fun clearAvatarGlyph(userId: String)
 }

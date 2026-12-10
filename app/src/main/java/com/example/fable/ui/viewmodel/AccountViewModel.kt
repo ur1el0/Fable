@@ -19,7 +19,8 @@ data class AccountUiState(
     val publishedStoriesErrorMessage: String? = null,
     val isBusy: Boolean = false,
     val errorMessage: String? = null,
-    val noticeMessage: String? = null
+    val noticeMessage: String? = null,
+    val devRecoveryToken: String? = null
 )
 
 class AccountViewModel(
@@ -105,7 +106,20 @@ class AccountViewModel(
         viewModelScope.launch {
             beginRequest()
             repository.requestPasswordReset(email).fold(
-                onSuccess = { mutableUiState.update { it.copy(isBusy = false, errorMessage = null, noticeMessage = "If an account uses that address, recovery instructions will arrive shortly.") } },
+                onSuccess = { devToken ->
+                    mutableUiState.update {
+                        it.copy(
+                            isBusy = false,
+                            errorMessage = null,
+                            devRecoveryToken = devToken,
+                            noticeMessage = if (devToken != null) {
+                                "Development server returned a recovery token and pre-filled it below."
+                            } else {
+                                "If an account uses that address, recovery instructions will arrive shortly."
+                            }
+                        )
+                    }
+                },
                 onFailure = ::finishWithError
             )
         }
@@ -144,6 +158,16 @@ class AccountViewModel(
                     onDeleted()
                 },
                 onFailure = ::finishWithError
+            )
+        }
+    }
+
+    fun clearSessionForServerSwitch() {
+        val hadUserOrSession = mutableUiState.value.user != null || repository.hasSession()
+        repository.clearLocalSession()
+        if (hadUserOrSession) {
+            mutableUiState.value = AccountUiState(
+                noticeMessage = "Signed out because the backend server changed."
             )
         }
     }

@@ -154,7 +154,7 @@ class FableApiService(
     suspend fun login(request: LoginRequestDto): AuthResponseDto =
         postJson(url("auth", "login"), request)
 
-    suspend fun fetchCurrentUser(): UserDto = get(url("auth", "me"))
+    suspend fun fetchCurrentUser(): UserDto = get(url("auth", "me"), accessTokenProvider())
 
     suspend fun fetchMyStories(
         accessToken: String? = accessTokenProvider()
@@ -206,7 +206,7 @@ class FableApiService(
 
     private suspend inline fun <reified T> get(
         url: HttpUrl,
-        accessToken: String? = accessTokenProvider()
+        accessToken: String? = null
     ): T = withContext(Dispatchers.IO) {
         val requestBuilder = Request.Builder().url(url).get()
         accessToken?.takeIf(String::isNotBlank)?.let { token ->

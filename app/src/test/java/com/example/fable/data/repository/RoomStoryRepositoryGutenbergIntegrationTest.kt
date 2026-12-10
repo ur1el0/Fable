@@ -324,6 +324,10 @@ class RoomStoryRepositoryGutenbergIntegrationTest {
             shelfState.value = shelfState.value.filterKeys { it.second != storyId }
         }
 
+        override suspend fun deleteShelfStatesForOwner(ownerId: String) {
+            shelfState.value = shelfState.value.filterKeys { it.first != ownerId }
+        }
+
         override fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>> =
             shelfState.map { map -> map.values.filter { it.ownerId == ownerId } }
 
