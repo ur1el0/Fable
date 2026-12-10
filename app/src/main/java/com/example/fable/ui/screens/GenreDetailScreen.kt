@@ -44,6 +44,7 @@ import com.example.fable.domain.model.GenreCategory
 import com.example.fable.domain.model.Story
 import com.example.fable.ui.components.EmptyState
 import com.example.fable.ui.components.StoryRow
+import com.example.fable.ui.theme.genreEditorialSurface
 
 private enum class GenreSubfilter(val label: String) {
     ALL("All"),
@@ -113,7 +114,7 @@ fun GenreDetailScreen(
                 colors = if (isFollowed) {
                     ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
                     ButtonDefaults.filledTonalButtonColors()
@@ -134,46 +135,41 @@ fun GenreDetailScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
+                val palette = genreEditorialSurface(genre.name)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(0.8.dp, palette.accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF1E293B), Color(0xFF3B59F6))
+                                Brush.verticalGradient(
+                                    listOf(palette.container, palette.accent)
                                 )
                             )
                             .padding(20.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "GENRE COLLECTION",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.4.sp,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
-                            Text(
                                 text = genre.name,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontFamily = FontFamily.Serif,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = palette.content
                             )
                             if (genre.description.isNotBlank()) {
                                 Text(
                                     text = genre.description,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = palette.content.copy(alpha = 0.88f)
                                 )
                             }
                             Text(
                                 text = "${matchingStories.size.coerceAtLeast(genre.storyCount)} stories",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = palette.content.copy(alpha = 0.8f)
                             )
                         }
                     }
@@ -194,8 +190,8 @@ fun GenreDetailScreen(
                                 text = filter.label,
                                 fontSize = 13.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
                     }

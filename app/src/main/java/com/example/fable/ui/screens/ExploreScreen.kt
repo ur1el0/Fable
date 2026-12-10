@@ -50,6 +50,7 @@ import com.example.fable.domain.model.Writer
 import com.example.fable.ui.components.EmptyState
 import com.example.fable.ui.components.SectionTitle
 import com.example.fable.ui.components.StoryRow
+import com.example.fable.ui.theme.genreEditorialSurface
 
 @Composable
 fun ExploreScreen(
@@ -86,19 +87,15 @@ fun ExploreScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "CURATED CATALOG",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "Explore",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.displaySmall
+                )
+                Text(
+                    "Stories, classics, and manga",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -139,8 +136,8 @@ fun ExploreScreen(
                             label,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
                 }
@@ -159,8 +156,8 @@ fun ExploreScreen(
                             option.lowercase().replaceFirstChar(Char::uppercase),
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
                 }
@@ -177,6 +174,7 @@ fun ExploreScreen(
                 ) {
                     rowGenres.forEach { genre ->
                         val isFollowed = genre.name.trim().lowercase() in followedGenres
+                        val palette = genreEditorialSurface(genre.name)
                         Surface(
                             onClick = {
                                 if (onGenreSelected != null) {
@@ -186,17 +184,18 @@ fun ExploreScreen(
                                     if (selectedCatalog != StoryCatalog.FABLE) onSearchProvider(selectedCatalog, genre.name)
                                 }
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.8.dp, palette.accent),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(120.dp)
+                                .height(116.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFF1E293B), Color(0xFF3B59F6))
+                                        Brush.verticalGradient(
+                                            listOf(palette.container, palette.accent)
                                         )
                                     )
                                     .padding(14.dp)
@@ -204,14 +203,14 @@ fun ExploreScreen(
                                 if (isFollowed) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.22f),
+                                        color = palette.content.copy(alpha = 0.18f),
                                         modifier = Modifier.align(Alignment.TopEnd)
                                     ) {
                                         Text(
                                             text = "Following",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.content,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -221,7 +220,7 @@ fun ExploreScreen(
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp,
-                                    color = Color.White,
+                                    color = palette.content,
                                     modifier = Modifier.align(Alignment.BottomStart)
                                 )
                             }

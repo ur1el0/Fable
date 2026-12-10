@@ -47,7 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,11 +120,19 @@ fun FableApp(modifier: Modifier = Modifier) {
             countStories = application.storyDao::countStories,
             countChapters = application.storyDao::countChapters,
             isLowRamDevice = application.isLowRamDevice,
-            onServerChanged = viewModel::refreshCatalog
+            onServerChanged = {
+                accountViewModel.clearSessionForServerSwitch()
+                viewModel.refreshCatalog()
+            }
         )
     )
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val followedGenres by application.userDiscoveryPrefsRepository.followedGenres.collectAsStateWithLifecycle()
+    val hapticFeedback = LocalHapticFeedback.current
+    val hapticsEnabled = settingsState.appSettings.hapticFeedbackEnabled
+    val performLightHaptic = {
+        if (hapticsEnabled) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
     val selectedStory = state.selectedStory
     var selectedGenre by remember { mutableStateOf<GenreCategory?>(null) }
     var selectedWriter by remember { mutableStateOf<Writer?>(null) }
@@ -139,13 +149,15 @@ fun FableApp(modifier: Modifier = Modifier) {
         )
     }
 
+    val activeGenre = selectedGenre
+    val activeWriter = selectedWriter
     val destination = when {
         accountOpen -> AppDestination.Account
         settingsOpen -> AppDestination.Settings
         selectedStory != null && state.isReaderOpen -> AppDestination.StoryReader(selectedStory.id)
         selectedStory != null -> AppDestination.StoryDetail(selectedStory.id)
-        selectedGenre != null -> AppDestination.GenreDetail(selectedGenre!!)
-        selectedWriter != null -> AppDestination.AuthorDetail(selectedWriter!!)
+        activeGenre != null -> AppDestination.GenreDetail(activeGenre)
+        activeWriter != null -> AppDestination.AuthorDetail(activeWriter)
         else -> AppDestination.Tabs(selectedTab)
     }
 
@@ -220,7 +232,10 @@ fun FableApp(modifier: Modifier = Modifier) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { selectedTab = index }
+                                            onClick = {
+                                                if (selectedTab != index) performLightHaptic()
+                                                selectedTab = index
+                                            }
                                         ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -301,7 +316,21 @@ fun FableApp(modifier: Modifier = Modifier) {
                     onConfirmPasswordReset = accountViewModel::confirmPasswordReset,
                     onSignOut = accountViewModel::signOut,
                     onDeleteAccount = {
-                        accountViewModel.deleteAccount(onDeleted = { accountOpen = false })
+                        val deletedOwnerId = accountState.user?.id
+                        accountViewModel.deleteAccount(
+                            onDeleted = {
+                                accountOpen = false
+                                application.writerDraftRepository.clear()
+                                if (!deletedOwnerId.isNullOrBlank()) {
+                                    application.userDiscoveryPrefsRepository.clearAvatarGlyph(deletedOwnerId)
+                                    coroutineScope.launch {
+                                        application.storyDao.deleteShelfStatesForOwner(deletedOwnerId)
+                                        application.annotationRepository.deleteAllForOwner(deletedOwnerId)
+                                        application.readingStatsRepository.clearForOwner(deletedOwnerId)
+                                    }
+                                }
+                            }
+                        )
                     },
                     onEditStory = { storyId, title, genre, chapter, synopsis, content, onDone ->
                         viewModel.updatePublishedStory(
@@ -420,7 +449,10 @@ fun FableApp(modifier: Modifier = Modifier) {
                             onBack = viewModel::closeStory,
                             onRead = viewModel::startReading,
                             onSelectChapter = viewModel::startReading,
-                            onToggleBookmark = { viewModel.toggleBookmark(story) }
+                            onToggleBookmark = {
+                                performLightHaptic()
+                                viewModel.toggleBookmark(story)
+                            }
                         )
                     }
                 }

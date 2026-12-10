@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.fable.domain.model.AvatarGlyph
 import com.example.fable.domain.model.Story
@@ -93,6 +97,13 @@ fun AccountScreen(
     LaunchedEffect(state.noticeMessage) {
         if (state.noticeMessage == "Profile saved.") {
             isEditingProfile = false
+        }
+    }
+
+    LaunchedEffect(state.devRecoveryToken) {
+        val devToken = state.devRecoveryToken
+        if (!devToken.isNullOrBlank() && resetToken.isBlank()) {
+            resetToken = devToken
         }
     }
 
@@ -313,15 +324,15 @@ private fun PublishedStoryRow(
                 Text(story.genre, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(story.synopsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Column {
-                IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
                         contentDescription = "Edit ${story.title}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = "Delete ${story.title}",
@@ -400,6 +411,7 @@ private fun AuthForm(
                 OutlinedTextField(handle, onHandleChange, modifier = Modifier.fillMaxWidth(), label = { Text("Handle") }, singleLine = true, shape = RoundedCornerShape(12.dp))
             }
             OutlinedTextField(email, onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            var showPassword by rememberSaveable { mutableStateOf(false) }
             OutlinedTextField(
                 password,
                 onPasswordChange,
@@ -408,6 +420,15 @@ private fun AuthForm(
                 supportingText = if (isRegistration) ({ Text("At least 12 characters") }) else null,
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (showPassword) "Hide password" else "Show password"
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )
             Button(
@@ -441,7 +462,24 @@ private fun PasswordRecoveryForm(
         OutlinedTextField(email, onEmailChange, modifier = Modifier.fillMaxWidth(), label = { Text("Account email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
         Button(onClick = onRequest, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text("Send recovery email") }
         OutlinedTextField(token, onTokenChange, modifier = Modifier.fillMaxWidth(), label = { Text("Reset token") }, singleLine = true)
-        OutlinedTextField(password, onPasswordChange, modifier = Modifier.fillMaxWidth(), label = { Text("New password") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+        var showNewPassword by rememberSaveable { mutableStateOf(false) }
+        OutlinedTextField(
+            password,
+            onPasswordChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("New password") },
+            singleLine = true,
+            visualTransformation = if (showNewPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showNewPassword = !showNewPassword }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = if (showNewPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (showNewPassword) "Hide password" else "Show password"
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
         OutlinedButton(onClick = onConfirm, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text("Update password") }
         TextButton(onClick = onBackToSignIn) { Text("Back to sign in") }
     }

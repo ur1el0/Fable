@@ -107,7 +107,7 @@ fun WriteScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -116,47 +116,28 @@ fun WriteScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Write", style = MaterialTheme.typography.displaySmall)
                     Text(
-                        "CREATE",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        "Drafts save automatically on this device",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Write", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (hasDraftContent) {
-                        TextButton(
-                            onClick = { showClearConfirm = true },
-                            enabled = !isPublishing
-                        ) {
-                            Text("Clear", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                if (hasDraftContent) {
+                    TextButton(
+                        onClick = { showClearConfirm = true },
+                        enabled = !isPublishing
                     ) {
-                        Text(
-                            "WRITER'S STUDIO",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Text("Clear draft", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
         }
 
-        // Card 1: IDENTITY
+        // Card 1: Story details
         item {
-            StudioCard(sectionTitle = "IDENTITY") {
+            StudioCard(sectionTitle = "Story details") {
                 OutlinedTextField(
                     title,
                     { title = it.take(120) },
@@ -185,8 +166,8 @@ fun WriteScreen(
                                 text = suggestion,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -203,9 +184,9 @@ fun WriteScreen(
             }
         }
 
-        // Card 2: SYNOPSIS
+        // Card 2: Synopsis
         item {
-            StudioCard(sectionTitle = "SYNOPSIS") {
+            StudioCard(sectionTitle = "Synopsis") {
                 OutlinedTextField(
                     synopsis,
                     { synopsis = it.take(2_000) },
@@ -220,9 +201,9 @@ fun WriteScreen(
             }
         }
 
-        // Card 3: MANUSCRIPT
+        // Card 3: Manuscript
         item {
-            StudioCard(sectionTitle = "MANUSCRIPT") {
+            StudioCard(sectionTitle = "Manuscript") {
                 val words = content.trim().split(Regex("\\s+")).count { word -> word.isNotEmpty() }
                 OutlinedTextField(
                     content,
@@ -348,10 +329,9 @@ private fun StudioCard(
         ) {
             Text(
                 sectionTitle,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             content()
         }
