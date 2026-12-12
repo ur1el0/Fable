@@ -395,6 +395,27 @@ class FableViewModel(
         updateReaderPreferences(ReaderPreferences())
     }
 
+    fun openStoryById(storyId: String) {
+        val trimmed = storyId.trim()
+        if (trimmed.isEmpty()) return
+        val cached = mutableUiState.value.stories.firstOrNull { it.id == trimmed }
+            ?: mutableUiState.value.providerStories.firstOrNull { it.id == trimmed }
+        if (cached != null) {
+            openStory(cached)
+            return
+        }
+        openStory(
+            Story(
+                id = trimmed,
+                title = "Loading story...",
+                author = "",
+                genre = "",
+                synopsis = "",
+                content = ""
+            )
+        )
+    }
+
     fun openStory(story: Story) {
         selectedStoryJob?.cancel()
         chaptersJob?.cancel()

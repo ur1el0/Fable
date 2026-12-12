@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.fable.domain.model.AvatarGlyph
+import com.example.fable.domain.model.FableDeepLink
 import com.example.fable.domain.model.Story
 import com.example.fable.domain.model.UserProfile
 import com.example.fable.ui.components.StoryCover
@@ -71,6 +72,7 @@ fun AccountScreen(
     onSignOut: () -> Unit,
     onStorySelected: (Story) -> Unit,
     modifier: Modifier = Modifier,
+    activeApiBaseUrl: String = FableDeepLink.PUBLIC_WEB_ORIGIN,
     avatarGlyph: AvatarGlyph = AvatarGlyph.BOOK,
     onSelectAvatarGlyph: (AvatarGlyph) -> Unit = {},
     onEditStory: (storyId: String, title: String, genre: String, chapter: String, synopsis: String, content: String, onDone: () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -140,11 +142,18 @@ fun AccountScreen(
                         onShareProfile = {
                             val displayName = state.user.name.ifBlank { "Fable Reader" }
                             val handleLine = state.user.handle.takeIf(String::isNotBlank)?.let { " (@$it)" }.orEmpty()
+                            val profileUrl = state.user.handle.takeIf(String::isNotBlank)?.let {
+                                FableDeepLink.buildProfileShareUrl(activeApiBaseUrl, it)
+                            }
                             val summary = buildString {
                                 append("$displayName$handleLine on Fable")
                                 if (state.user.bio.isNotBlank()) {
                                     append("\n")
                                     append(state.user.bio)
+                                }
+                                if (profileUrl != null) {
+                                    append("\n")
+                                    append(profileUrl)
                                 }
                             }
                             runCatching {
