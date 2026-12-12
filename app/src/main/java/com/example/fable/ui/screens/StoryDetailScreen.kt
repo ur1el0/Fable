@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
@@ -72,105 +73,121 @@ fun StoryDetailScreen(
                 )
             }
         }
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
-                shadowElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(230.dp)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    StoryCover(story, Modifier.fillMaxSize())
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .fillMaxWidth()
+                            .height(230.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                                Text(
-                                    story.genre,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        StoryCover(story, Modifier.fillMaxSize())
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                    )
                                 )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
+                                    Text(
+                                        story.genre,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(color = Color.White.copy(alpha = 0.22f), shape = CircleShape) {
+                                    Text(
+                                        "${story.readTimeMinutes.coerceAtLeast(1)} min read",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
-                            Surface(color = Color.White.copy(alpha = 0.22f), shape = CircleShape) {
-                                Text(
-                                    "${story.readTimeMinutes.coerceAtLeast(1)} min read",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                            Text(
+                                story.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                story.author,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
                         }
-                        Text(
-                            story.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            story.author,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
                     }
                 }
             }
-            Text(story.synopsis.ifBlank { "No synopsis is available yet." }, style = MaterialTheme.typography.bodyLarge)
+            item {
+                Text(story.synopsis.ifBlank { "No synopsis is available yet." }, style = MaterialTheme.typography.bodyLarge)
+            }
             if (story.progressPercent > 0) {
-                LinearProgressIndicator(
-                    progress = { story.progressPercent.coerceIn(0, 100) / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text("${story.progressPercent.coerceIn(0, 100)}% read", style = MaterialTheme.typography.labelMedium)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(
+                            progress = { story.progressPercent.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text("${story.progressPercent.coerceIn(0, 100)}% read", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
             if (errorMessage != null) {
-                Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                item {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
-            Button(
-                onClick = { onRead(story.lastReadChapterNumber ?: chapters.firstOrNull()?.chapterNumber) },
-                enabled = !isLoading,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (story.progressPercent > 0) "Continue reading" else "Start reading",
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
+            item {
+                Button(
+                    onClick = { onRead(story.lastReadChapterNumber ?: chapters.firstOrNull()?.chapterNumber) },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (story.progressPercent > 0) "Continue reading" else "Start reading",
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (isLoading) Text("Loading", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Chapters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (isLoading) Text("Loading", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (chapters.isEmpty() && !isLoading) {
-                Text("Chapter information is not available offline.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                item {
+                    Text("Chapter information is not available offline.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            chapters.forEach { chapter ->
+            items(chapters, key = Chapter::id) { chapter ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().clickable { onSelectChapter(chapter.chapterNumber) },
                     shape = RoundedCornerShape(16.dp),
@@ -195,7 +212,7 @@ fun StoryDetailScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 }

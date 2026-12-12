@@ -1,7 +1,7 @@
 # ADR 003: Modular Source Extractor Architecture
 
 ## Status
-Accepted
+Deferred (Superseded by ADR 009 — provider integrations live in the shared FastAPI backend)
 
 ## Context
 Web novel and serialized fiction hosting websites frequently alter their CSS selectors, update URL schemes, or introduce anti-bot countermeasures. Writing ad-hoc scraping logic directly inside repositories or UI components creates fragile coupling where a minor remote HTML redesign can break core application stability.

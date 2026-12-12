@@ -1,7 +1,7 @@
 # ADR 005: OkHttp & Jsoup Content Scraping Pipeline
 
 ## Status
-Accepted
+Deferred (Superseded by ADR 009 — OkHttp is retained for FastAPI JSON calls; Jsoup HTML scraping is not active)
 
 ## Context
 Many mobile readers rely on hidden Android `WebView` instances to load remote chapters and extract content via JavaScript evaluation. However, WebViews incur massive memory overhead (often 80MB–150MB per instance), cause severe UI stutter, and introduce significant security risks from uncontained script execution.

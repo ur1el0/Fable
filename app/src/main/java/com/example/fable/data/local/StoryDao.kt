@@ -20,8 +20,23 @@ interface StoryDao {
     @Query("SELECT * FROM stories WHERE id IN (:storyIds)")
     suspend fun getStories(storyIds: List<String>): List<StoryEntity>
 
+    @Query("SELECT COUNT(*) FROM stories")
+    suspend fun countStories(): Int
+
+    @Query("SELECT COUNT(*) FROM chapters")
+    suspend fun countChapters(): Int
+
     @Upsert
     suspend fun upsertStories(stories: List<StoryEntity>)
+
+    @Query("DELETE FROM stories WHERE id = :storyId")
+    suspend fun deleteStory(storyId: String)
+
+    @Query("DELETE FROM shelf_states WHERE storyId = :storyId")
+    suspend fun deleteShelfStatesForStory(storyId: String)
+
+    @Query("DELETE FROM shelf_states WHERE ownerId = :ownerId")
+    suspend fun deleteShelfStatesForOwner(ownerId: String)
 
     @Query("SELECT * FROM shelf_states WHERE ownerId = :ownerId")
     fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>>

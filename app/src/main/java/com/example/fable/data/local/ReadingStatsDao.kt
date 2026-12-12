@@ -23,4 +23,10 @@ interface ReadingStatsDao {
 
     @Upsert
     suspend fun upsertStats(stats: ReadingStatsEntity)
+
+    @Query("DELETE FROM reading_sessions WHERE ownerId = :ownerId")
+    suspend fun deleteSessionsForOwner(ownerId: String)
+
+    @Query("DELETE FROM reading_stats WHERE ownerId = :ownerId")
+    suspend fun deleteStatsForOwner(ownerId: String)
 }

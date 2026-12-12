@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,7 +57,105 @@ class AccountViewModelTest {
         }
     }
 
+    @Test
+    fun deleteAccountClearsUserStoriesAndCallsOnDeleted() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = AccountViewModel(
+                FakeAccountRepository(
+                    loadStories = { Result.success(listOf(story("owned-1"))) },
+                    deleteResult = Result.success(Unit)
+                )
+            )
+            viewModel.signIn("reader@example.com", "password")
+            advanceUntilIdle()
+
+            var deletedCallback = false
+            viewModel.deleteAccount(onDeleted = { deletedCallback = true })
+            advanceUntilIdle()
+
+            assertTrue(deletedCallback)
+            assertNull(viewModel.uiState.value.user)
+            assertTrue(viewModel.uiState.value.publishedStories.isEmpty())
+            assertEquals("Account deleted.", viewModel.uiState.value.noticeMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun deleteAccountFailureRetainsUserAndSurfacesError() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = AccountViewModel(
+                FakeAccountRepository(
+                    loadStories = { Result.success(listOf(story("owned-1"))) },
+                    deleteResult = Result.failure(IllegalStateException("Delete failed"))
+                )
+            )
+            viewModel.signIn("reader@example.com", "password")
+            advanceUntilIdle()
+
+            var deletedCallback = false
+            viewModel.deleteAccount(onDeleted = { deletedCallback = true })
+            advanceUntilIdle()
+
+            assertEquals(false, deletedCallback)
+            assertEquals(USER, viewModel.uiState.value.user)
+            assertEquals("Delete failed", viewModel.uiState.value.errorMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun onStoryUpdatedAndDeletedSyncPublishedStoriesList() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val initial = story("owned-1")
+            val viewModel = AccountViewModel(FakeAccountRepository { Result.success(listOf(initial)) })
+            viewModel.signIn("reader@example.com", "password")
+            advanceUntilIdle()
+
+            val updated = initial.copy(title = "Edited Title")
+            viewModel.onStoryUpdated(updated)
+            assertEquals(listOf(updated), viewModel.uiState.value.publishedStories)
+            assertEquals("Story updated.", viewModel.uiState.value.noticeMessage)
+
+            viewModel.onStoryDeleted("owned-1")
+            assertTrue(viewModel.uiState.value.publishedStories.isEmpty())
+            assertEquals("Story deleted.", viewModel.uiState.value.noticeMessage)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun clearSessionForServerSwitchClearsUserAndSession() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            var clearedLocalSession = false
+            val repo = object : AccountRepository by FakeAccountRepository(loadStories = { Result.success(listOf(story("s1"))) }) {
+                override fun clearLocalSession() {
+                    clearedLocalSession = true
+                }
+            }
+            val viewModel = AccountViewModel(repo)
+            viewModel.signIn("reader@example.com", "password")
+            advanceUntilIdle()
+
+            viewModel.clearSessionForServerSwitch()
+
+            assertTrue(clearedLocalSession)
+            assertNull(viewModel.uiState.value.user)
+            assertTrue(viewModel.uiState.value.publishedStories.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class FakeAccountRepository(
+        private val deleteResult: Result<Unit> = Result.success(Unit),
         private val loadStories: suspend () -> Result<List<Story>>
     ) : AccountRepository {
         override fun hasSession() = false
@@ -72,11 +171,13 @@ class AccountViewModelTest {
 
         override suspend fun updateProfile(name: String, handle: String, bio: String) = Result.success(USER)
 
-        override suspend fun requestPasswordReset(email: String) = Result.success(Unit)
+        override suspend fun requestPasswordReset(email: String) = Result.success<String?>(null)
 
         override suspend fun confirmPasswordReset(token: String, newPassword: String) = Result.success(Unit)
 
         override suspend fun signOut() = Result.success(Unit)
+
+        override suspend fun deleteAccount() = deleteResult
     }
 
     private fun story(id: String) = Story(

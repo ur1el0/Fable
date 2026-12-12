@@ -74,6 +74,25 @@ class ShelfStateMigrationTest {
         migrated.close()
     }
 
+    @Test
+    fun createsAccountScopedAnnotationsTable() {
+        helper.createDatabase(TEST_DATABASE, 3).close()
+
+        val migrated = helper.runMigrationsAndValidate(
+            TEST_DATABASE,
+            4,
+            true,
+            FableDatabase.MIGRATION_3_4
+        )
+        migrated.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'annotations'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("annotations", cursor.getString(0))
+        }
+        migrated.close()
+    }
+
     private fun insertStory(
         database: androidx.sqlite.db.SupportSQLiteDatabase,
         storyId: String,

@@ -18,8 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fable.domain.model.ReadingStats
@@ -47,35 +51,51 @@ fun ShelfScreen(
     stories: List<Story> = emptyList(),
     readingStats: ReadingStats = ReadingStats(),
     showReadingStats: Boolean = false,
+    autoArchiveCompleted: Boolean = false,
     onStorySelected: (Story) -> Unit = {},
-    onToggleBookmark: (Story) -> Unit = {}
+    onToggleBookmark: (Story) -> Unit = {},
+    onOpenAccount: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     var selectedShelf by rememberSaveable { mutableStateOf("Saved") }
     val visibleStories = when (selectedShelf) {
-        "Finished" -> stories.filter(Story::isCompleted)
-        else -> stories.filter { it.isBookmarked || it.progressPercent > 0 }
+        "Finished" -> stories.filter { it.isCompleted || it.progressPercent >= 100 }
+        else -> stories.filter {
+            val isSavedOrReading = it.isBookmarked || it.progressPercent > 0
+            val isFinished = it.isCompleted || it.progressPercent >= 100
+            isSavedOrReading && (!autoArchiveCompleted || !isFinished)
+        }
     }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "MY SHELF",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     "Your shelf",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.displaySmall
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = onOpenAccount) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonOutline,
+                            contentDescription = "Account and profile"
+                        )
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Settings"
+                        )
+                    }
+                }
             }
         }
 
@@ -227,7 +247,9 @@ private fun ReadingStatMetric(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2
         )
     }
 }

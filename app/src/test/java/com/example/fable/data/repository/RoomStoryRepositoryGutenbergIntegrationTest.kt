@@ -306,10 +306,26 @@ class RoomStoryRepositoryGutenbergIntegrationTest {
         override suspend fun getStories(storyIds: List<String>): List<StoryEntity> =
             storyIds.mapNotNull(storiesState.value::get)
 
+        override suspend fun countStories(): Int = storiesState.value.size
+
+        override suspend fun countChapters(): Int = chaptersState.value.values.sumOf { it.size }
+
         override suspend fun upsertStories(stories: List<StoryEntity>) {
             storiesState.value = storiesState.value.toMutableMap().apply {
                 stories.forEach { put(it.id, it) }
             }
+        }
+
+        override suspend fun deleteStory(storyId: String) {
+            storiesState.value = storiesState.value.toMutableMap().apply { remove(storyId) }
+        }
+
+        override suspend fun deleteShelfStatesForStory(storyId: String) {
+            shelfState.value = shelfState.value.filterKeys { it.second != storyId }
+        }
+
+        override suspend fun deleteShelfStatesForOwner(ownerId: String) {
+            shelfState.value = shelfState.value.filterKeys { it.first != ownerId }
         }
 
         override fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>> =

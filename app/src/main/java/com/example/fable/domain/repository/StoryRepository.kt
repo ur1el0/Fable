@@ -17,8 +17,24 @@ interface StoryRepository {
     suspend fun refreshChapters(storyId: String): Result<Unit>
     suspend fun refreshChapter(storyId: String, chapterNumber: Int): Result<Unit>
     suspend fun searchGutenberg(topic: String? = null, search: String? = null): Result<List<Story>>
+    suspend fun searchStandardEbooks(topic: String? = null, search: String? = null): Result<List<Story>>
     suspend fun searchManga(search: String? = null, limit: Int = 20, offset: Int = 0): Result<List<Story>>
-    suspend fun publishStory(title: String, genre: String, synopsis: String, content: String): Result<Story>
+    suspend fun publishStory(
+        title: String,
+        genre: String,
+        synopsis: String,
+        content: String,
+        chapter: String = ""
+    ): Result<Story>
+    suspend fun updateStory(
+        storyId: String,
+        title: String,
+        genre: String,
+        chapter: String,
+        synopsis: String,
+        content: String
+    ): Result<Story>
+    suspend fun deleteStory(storyId: String): Result<Unit>
     suspend fun setShelfOwner(ownerId: String?)
     suspend fun syncShelf(): Result<Unit>
     suspend fun syncShelfState(storyId: String): Result<Unit>

@@ -1,6 +1,8 @@
 ---
-trigger: always_on
+trigger: manual
 ---
+
+> **Status: DEFERRED (per ADR 009 & ADR 010).** WorkManager batch chapter downloads are not active in `fable-android`. Do not apply these rules unless an accepted ADR explicitly reintroduces WorkManager.
 
 # Background Execution & WorkManager Guidelines
 

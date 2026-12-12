@@ -5,11 +5,13 @@ data class ReaderPreferences(
     val fontScalePercent: Int = 100,
     val theme: ReaderTheme = ReaderTheme.SEPIA,
     val lineSpacing: ReaderLineSpacing = ReaderLineSpacing.NORMAL,
-    val layout: ReaderLayout = ReaderLayout.SCROLL
+    val layout: ReaderLayout = ReaderLayout.SCROLL,
+    val brightnessOverride: Float? = null
 ) {
     init {
         require(fontScalePercent in MIN_FONT_SCALE_PERCENT..MAX_FONT_SCALE_PERCENT)
         require(fontScalePercent % FONT_SCALE_STEP_PERCENT == 0)
+        brightnessOverride?.let { require(it in 0.05f..1.0f) }
     }
 
     companion object {

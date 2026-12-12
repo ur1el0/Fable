@@ -1,7 +1,7 @@
 # ADR 008: Scoped Storage Sandboxing & Chapter Persistence
 
 ## Status
-Accepted
+Partially Superseded by ADR 009 (chapter bodies are stored in Room; app-internal scoped storage is retained for image cache and exports)
 
 ## Context
 Downloaded chapter contents (sanitized HTML, plain text, and metadata) must be stored persistently on the user's device for guaranteed offline reading. Storing files in external public directories (e.g., `/sdcard/Download` or public root storage) requires invasive storage permissions (`READ_EXTERNAL_STORAGE` or `MANAGE_EXTERNAL_STORAGE`), exposes private reading history to other installed applications, and violates modern Android Scoped Storage baselines (API 30+).

@@ -19,7 +19,8 @@ data class AccountUiState(
     val publishedStoriesErrorMessage: String? = null,
     val isBusy: Boolean = false,
     val errorMessage: String? = null,
-    val noticeMessage: String? = null
+    val noticeMessage: String? = null,
+    val devRecoveryToken: String? = null
 )
 
 class AccountViewModel(
@@ -105,7 +106,20 @@ class AccountViewModel(
         viewModelScope.launch {
             beginRequest()
             repository.requestPasswordReset(email).fold(
-                onSuccess = { mutableUiState.update { it.copy(isBusy = false, errorMessage = null, noticeMessage = "If an account uses that address, recovery instructions will arrive shortly.") } },
+                onSuccess = { devToken ->
+                    mutableUiState.update {
+                        it.copy(
+                            isBusy = false,
+                            errorMessage = null,
+                            devRecoveryToken = devToken,
+                            noticeMessage = if (devToken != null) {
+                                "Development server returned a recovery token and pre-filled it below."
+                            } else {
+                                "If an account uses that address, recovery instructions will arrive shortly."
+                            }
+                        )
+                    }
+                },
                 onFailure = ::finishWithError
             )
         }
@@ -131,6 +145,57 @@ class AccountViewModel(
             repository.signOut().fold(
                 onSuccess = { mutableUiState.value = AccountUiState(noticeMessage = "Signed out.") },
                 onFailure = { error -> mutableUiState.value = AccountUiState(errorMessage = error.message ?: "Signed out locally; the server could not revoke this session.") }
+            )
+        }
+    }
+
+    fun deleteAccount(onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            beginRequest()
+            repository.deleteAccount().fold(
+                onSuccess = {
+                    mutableUiState.value = AccountUiState(noticeMessage = "Account deleted.")
+                    onDeleted()
+                },
+                onFailure = ::finishWithError
+            )
+        }
+    }
+
+    fun clearSessionForServerSwitch() {
+        val hadUserOrSession = mutableUiState.value.user != null || repository.hasSession()
+        repository.clearLocalSession()
+        if (hadUserOrSession) {
+            mutableUiState.value = AccountUiState(
+                noticeMessage = "Signed out because the backend server changed."
+            )
+        }
+    }
+
+    fun refreshPublishedStories() {
+        val ownerId = mutableUiState.value.user?.id ?: return
+        loadPublishedStories(ownerId)
+    }
+
+    fun onStoryUpdated(updated: Story) {
+        mutableUiState.update { state ->
+            val replaced = state.publishedStories.map { existing ->
+                if (existing.id == updated.id) updated else existing
+            }
+            state.copy(
+                publishedStories = replaced,
+                noticeMessage = "Story updated.",
+                errorMessage = null
+            )
+        }
+    }
+
+    fun onStoryDeleted(storyId: String) {
+        mutableUiState.update { state ->
+            state.copy(
+                publishedStories = state.publishedStories.filterNot { it.id == storyId },
+                noticeMessage = "Story deleted.",
+                errorMessage = null
             )
         }
     }

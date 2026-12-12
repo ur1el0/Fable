@@ -5,16 +5,21 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.fable.domain.model.Chapter
 import com.example.fable.domain.model.GenreCategory
+import com.example.fable.domain.model.HighlightColor
 import com.example.fable.domain.model.ReadingStats
 import com.example.fable.domain.model.ReaderPreferences
 import com.example.fable.domain.model.SourceProvider
 import com.example.fable.domain.model.Story
+import com.example.fable.domain.model.StoryAnnotation
 import com.example.fable.domain.model.StoryCatalog
 import com.example.fable.domain.model.UpdateFeed
 import com.example.fable.domain.model.Writer
+import com.example.fable.domain.repository.AnnotationRepository
 import com.example.fable.domain.repository.StoryRepository
 import com.example.fable.domain.repository.ReadingStatsRepository
 import com.example.fable.domain.repository.ReaderPreferencesRepository
+import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +27,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -31,6 +37,7 @@ data class FableUiState(
     val providerStories: List<Story> = emptyList(),
     val selectedStory: Story? = null,
     val chapters: List<Chapter> = emptyList(),
+    val annotations: List<StoryAnnotation> = emptyList(),
     val selectedChapterNumber: Int? = null,
     val isLoadingStory: Boolean = false,
     val isReaderOpen: Boolean = false,
@@ -43,15 +50,20 @@ data class FableUiState(
     val isPublishing: Boolean = false,
     val publishErrorMessage: String? = null,
     val publishNoticeMessage: String? = null,
+    val lastPublishedStory: Story? = null,
     val isSearchingProvider: Boolean = false,
     val providerErrorMessage: String? = null,
+    val authorSearchResults: List<Story> = emptyList(),
+    val isSearchingAuthor: Boolean = false,
+    val authorSearchError: String? = null,
     val errorMessage: String? = null
 )
 
 class FableViewModel(
     private val repository: StoryRepository,
     private val readingStatsRepository: ReadingStatsRepository,
-    private val readerPreferencesRepository: ReaderPreferencesRepository
+    private val readerPreferencesRepository: ReaderPreferencesRepository,
+    private val annotationRepository: AnnotationRepository? = null
 ) : ViewModel() {
     private val mutableUiState = MutableStateFlow(
         FableUiState(readerPreferences = readerPreferencesRepository.read())
@@ -59,7 +71,9 @@ class FableViewModel(
     val uiState: StateFlow<FableUiState> = mutableUiState.asStateFlow()
     private var selectedStoryJob: Job? = null
     private var chaptersJob: Job? = null
+    private var annotationsJob: Job? = null
     private var providerSearchJob: Job? = null
+    private var authorSearchJob: Job? = null
     private var shelfOwnerJob: Job? = null
     private var readingStatsJob: Job? = null
     private val loadingChapterRequests = mutableSetOf<Pair<String, Int>>()
@@ -75,7 +89,9 @@ class FableViewModel(
                 mutableUiState.update { state ->
                     state.copy(
                         stories = stories,
-                        providerStories = state.providerStories.map { item -> byId[item.id] ?: item }
+                        providerStories = state.providerStories.map { item -> byId[item.id] ?: item },
+                        authorSearchResults = state.authorSearchResults.map { item -> byId[item.id] ?: item },
+                        lastPublishedStory = state.lastPublishedStory?.let { byId[it.id] ?: it }
                     )
                 }
             }
@@ -140,6 +156,7 @@ class FableViewModel(
             val result = when (catalog) {
                 StoryCatalog.FABLE -> Result.success(emptyList())
                 StoryCatalog.GUTENBERG -> repository.searchGutenberg(search = normalizedQuery)
+                StoryCatalog.STANDARD_EBOOKS -> repository.searchStandardEbooks(search = normalizedQuery)
                 StoryCatalog.MANGA -> repository.searchManga(search = normalizedQuery)
             }
             result.fold(
@@ -165,6 +182,7 @@ class FableViewModel(
         val provider = when (catalog) {
             StoryCatalog.FABLE -> return emptyList()
             StoryCatalog.GUTENBERG -> SourceProvider.GUTENBERG
+            StoryCatalog.STANDARD_EBOOKS -> SourceProvider.STANDARD_EBOOKS
             StoryCatalog.MANGA -> SourceProvider.MANGADEX
         }
         val normalizedQuery = query.trim().take(200)
@@ -175,16 +193,33 @@ class FableViewModel(
         }
     }
 
-    fun publishStory(title: String, genre: String, synopsis: String, content: String) {
+    fun publishStory(
+        title: String,
+        genre: String,
+        synopsis: String,
+        content: String,
+        chapter: String = ""
+    ) {
         if (mutableUiState.value.isPublishing) return
-        mutableUiState.update { it.copy(isPublishing = true, publishErrorMessage = null, publishNoticeMessage = null) }
+        mutableUiState.update {
+            it.copy(
+                isPublishing = true,
+                publishErrorMessage = null,
+                publishNoticeMessage = null,
+                lastPublishedStory = null
+            )
+        }
         viewModelScope.launch {
-            repository.publishStory(title, genre, synopsis, content).fold(
+            repository.publishStory(title, genre, synopsis, content, chapter).fold(
                 onSuccess = { story ->
                     mutableUiState.update {
-                        it.copy(isPublishing = false, publishErrorMessage = null, publishNoticeMessage = "Story published.")
+                        it.copy(
+                            isPublishing = false,
+                            publishErrorMessage = null,
+                            publishNoticeMessage = "Story published.",
+                            lastPublishedStory = story
+                        )
                     }
-                    openStory(story)
                 },
                 onFailure = { error ->
                     mutableUiState.update {
@@ -195,6 +230,129 @@ class FableViewModel(
                     }
                 }
             )
+        }
+    }
+
+    fun dismissPublishedStory() {
+        mutableUiState.update { it.copy(lastPublishedStory = null, publishNoticeMessage = null) }
+    }
+
+    fun updatePublishedStory(
+        storyId: String,
+        title: String,
+        genre: String,
+        chapter: String,
+        synopsis: String,
+        content: String,
+        onSuccess: (Story) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.updateStory(storyId, title, genre, chapter, synopsis, content).fold(
+                onSuccess = { updated ->
+                    if (mutableUiState.value.selectedStory?.id == storyId) {
+                        mutableUiState.update { it.copy(selectedStory = updated) }
+                    }
+                    onSuccess(updated)
+                },
+                onFailure = { error ->
+                    val message = error.message ?: "Story could not be updated."
+                    setError(error)
+                    onError(message)
+                }
+            )
+        }
+    }
+
+    fun deletePublishedStory(
+        storyId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.deleteStory(storyId).fold(
+                onSuccess = {
+                    if (mutableUiState.value.selectedStory?.id == storyId) {
+                        closeStory()
+                    }
+                    mutableUiState.update { state ->
+                        state.copy(
+                            providerStories = state.providerStories.filterNot { it.id == storyId },
+                            authorSearchResults = state.authorSearchResults.filterNot { it.id == storyId },
+                            lastPublishedStory = state.lastPublishedStory?.takeIf { it.id != storyId }
+                        )
+                    }
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val message = error.message ?: "Story could not be deleted."
+                    setError(error)
+                    onError(message)
+                }
+            )
+        }
+    }
+
+    fun searchAuthorWorks(authorName: String) {
+        val trimmed = authorName.trim()
+        authorSearchJob?.cancel()
+        if (trimmed.isEmpty()) {
+            mutableUiState.update {
+                it.copy(authorSearchResults = emptyList(), isSearchingAuthor = false, authorSearchError = null)
+            }
+            return
+        }
+        val cachedMatches = mutableUiState.value.stories.filter {
+            it.author.contains(trimmed, ignoreCase = true)
+        }
+        mutableUiState.update {
+            it.copy(
+                authorSearchResults = cachedMatches,
+                isSearchingAuthor = true,
+                authorSearchError = null
+            )
+        }
+        authorSearchJob = viewModelScope.launch {
+            val fableDeferred = async { repository.refreshStories(search = trimmed) }
+            val gutenbergDeferred = async { repository.searchGutenberg(search = trimmed) }
+            val standardEbooksDeferred = async { repository.searchStandardEbooks(search = trimmed) }
+
+            val fableResult = fableDeferred.await()
+            val gutenbergResult = gutenbergDeferred.await()
+            val standardEbooksResult = standardEbooksDeferred.await()
+
+            val merged = (
+                mutableUiState.value.stories +
+                    gutenbergResult.getOrDefault(emptyList()) +
+                    standardEbooksResult.getOrDefault(emptyList())
+                )
+                .distinctBy(Story::id)
+                .filter { it.author.contains(trimmed, ignoreCase = true) }
+
+            val allFailed = fableResult.isFailure && gutenbergResult.isFailure && standardEbooksResult.isFailure
+            val firstError = fableResult.exceptionOrNull()
+                ?: gutenbergResult.exceptionOrNull()
+                ?: standardEbooksResult.exceptionOrNull()
+
+            mutableUiState.update {
+                it.copy(
+                    authorSearchResults = merged,
+                    isSearchingAuthor = false,
+                    authorSearchError = if (allFailed && merged.isEmpty()) {
+                        firstError?.message?.takeIf(String::isNotBlank)
+                            ?: "Could not load author works."
+                    } else {
+                        null
+                    }
+                )
+            }
+        }
+    }
+
+    fun clearAuthorSearch() {
+        authorSearchJob?.cancel()
+        mutableUiState.update {
+            it.copy(authorSearchResults = emptyList(), isSearchingAuthor = false, authorSearchError = null)
         }
     }
 
@@ -217,6 +375,7 @@ class FableViewModel(
                 repository.syncShelf()
                 readingStatsRepository.sync(nextOwnerId)
             }
+            mutableUiState.value.selectedStory?.id?.let(::observeAnnotationsForStory)
         }
     }
 
@@ -239,16 +398,19 @@ class FableViewModel(
     fun openStory(story: Story) {
         selectedStoryJob?.cancel()
         chaptersJob?.cancel()
+        annotationsJob?.cancel()
         mutableUiState.update {
             it.copy(
                 selectedStory = story,
                 chapters = emptyList(),
+                annotations = emptyList(),
                 selectedChapterNumber = story.lastReadChapterNumber,
                 isLoadingStory = true,
                 isReaderOpen = false,
                 errorMessage = null
             )
         }
+        observeAnnotationsForStory(story.id)
         selectedStoryJob = repository.observeStory(story.id)
             .onEach { cached ->
                 if (cached != null) {
@@ -301,15 +463,71 @@ class FableViewModel(
     fun closeStory() {
         selectedStoryJob?.cancel()
         chaptersJob?.cancel()
+        annotationsJob?.cancel()
         mutableUiState.update {
             it.copy(
                 selectedStory = null,
                 chapters = emptyList(),
+                annotations = emptyList(),
                 selectedChapterNumber = null,
                 isLoadingStory = false,
                 isReaderOpen = false
             )
         }
+    }
+
+    fun saveAnnotation(
+        storyId: String,
+        chapterNumber: Int,
+        paragraphIndex: Int,
+        selectedText: String,
+        note: String,
+        color: HighlightColor,
+        existingId: String? = null
+    ) {
+        val repo = annotationRepository ?: return
+        val trimmedText = selectedText.trim()
+        if (trimmedText.isEmpty()) return
+        val nowIso = Instant.now().toString()
+        val existing = existingId?.let { id ->
+            mutableUiState.value.annotations.firstOrNull { it.id == id }
+        }
+        val annotation = StoryAnnotation(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            ownerId = activeShelfOwnerId,
+            storyId = storyId,
+            chapterNumber = chapterNumber,
+            paragraphIndex = paragraphIndex,
+            selectedText = trimmedText,
+            note = note.trim(),
+            color = color,
+            createdAtUtc = existing?.createdAtUtc?.takeIf(String::isNotBlank) ?: nowIso,
+            updatedAtUtc = nowIso
+        )
+        viewModelScope.launch {
+            repo.upsert(annotation)
+        }
+    }
+
+    fun deleteAnnotation(annotationId: String) {
+        val repo = annotationRepository ?: return
+        val ownerId = activeShelfOwnerId
+        viewModelScope.launch {
+            repo.delete(ownerId, annotationId)
+        }
+    }
+
+    private fun observeAnnotationsForStory(storyId: String) {
+        val repo = annotationRepository ?: return
+        annotationsJob?.cancel()
+        val ownerId = activeShelfOwnerId
+        annotationsJob = repo.observeForStory(ownerId, storyId)
+            .onEach { list ->
+                if (activeShelfOwnerId == ownerId && mutableUiState.value.selectedStory?.id == storyId) {
+                    mutableUiState.update { it.copy(annotations = list) }
+                }
+            }
+            .launchIn(viewModelScope)
     }
 
     fun navigateBackFromStory() {
@@ -392,12 +610,18 @@ class FableViewModel(
     class Factory(
         private val repository: StoryRepository,
         private val readingStatsRepository: ReadingStatsRepository,
-        private val readerPreferencesRepository: ReaderPreferencesRepository
+        private val readerPreferencesRepository: ReaderPreferencesRepository,
+        private val annotationRepository: AnnotationRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(FableViewModel::class.java))
-            return FableViewModel(repository, readingStatsRepository, readerPreferencesRepository) as T
+            return FableViewModel(
+                repository = repository,
+                readingStatsRepository = readingStatsRepository,
+                readerPreferencesRepository = readerPreferencesRepository,
+                annotationRepository = annotationRepository
+            ) as T
         }
     }
 

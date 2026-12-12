@@ -69,6 +69,16 @@ data class CreateStoryRequestDto(
 )
 
 @Serializable
+data class UpdateStoryRequestDto(
+    val title: String,
+    val genre: String,
+    val chapter: String? = null,
+    val synopsis: String,
+    val content: String,
+    val readTimeMinutes: Int
+)
+
+@Serializable
 data class GenreDto(
     val id: String = "",
     val name: String = "",

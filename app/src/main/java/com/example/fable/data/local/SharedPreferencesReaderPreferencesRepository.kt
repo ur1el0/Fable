@@ -14,6 +14,8 @@ class SharedPreferencesReaderPreferencesRepository(context: Context) : ReaderPre
 
     override fun read(): ReaderPreferences {
         val defaults = ReaderPreferences()
+        val storedBrightness = preferences.getFloat(KEY_BRIGHTNESS_OVERRIDE, -1f)
+            .takeIf { it in 0.05f..1.0f }
         return ReaderPreferences(
             font = preferences.readEnum(KEY_FONT, defaults.font),
             fontScalePercent = normalizeFontScale(
@@ -21,7 +23,8 @@ class SharedPreferencesReaderPreferencesRepository(context: Context) : ReaderPre
             ),
             theme = preferences.readEnum(KEY_THEME, defaults.theme),
             lineSpacing = preferences.readEnum(KEY_LINE_SPACING, defaults.lineSpacing),
-            layout = preferences.readEnum(KEY_LAYOUT, defaults.layout)
+            layout = preferences.readEnum(KEY_LAYOUT, defaults.layout),
+            brightnessOverride = storedBrightness
         )
     }
 
@@ -32,6 +35,7 @@ class SharedPreferencesReaderPreferencesRepository(context: Context) : ReaderPre
             .putString(KEY_THEME, preferences.theme.name)
             .putString(KEY_LINE_SPACING, preferences.lineSpacing.name)
             .putString(KEY_LAYOUT, preferences.layout.name)
+            .putFloat(KEY_BRIGHTNESS_OVERRIDE, preferences.brightnessOverride ?: -1f)
             .apply()
     }
 
@@ -59,5 +63,6 @@ class SharedPreferencesReaderPreferencesRepository(context: Context) : ReaderPre
         const val KEY_THEME = "theme"
         const val KEY_LINE_SPACING = "line_spacing"
         const val KEY_LAYOUT = "layout"
+        const val KEY_BRIGHTNESS_OVERRIDE = "brightness_override"
     }
 }

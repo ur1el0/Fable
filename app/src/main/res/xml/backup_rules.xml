@@ -2,4 +2,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="fable_session.xml" />
     <exclude domain="sharedpref" path="fable_device.xml" />
+    <exclude domain="sharedpref" path="fable_writer_draft.xml" />
+    <exclude domain="sharedpref" path="fable_server_config.xml" />
+    <exclude domain="database" path="fable.db" />
 </full-backup-content>

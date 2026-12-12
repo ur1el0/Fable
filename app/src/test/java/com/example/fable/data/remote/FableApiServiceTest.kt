@@ -2,6 +2,7 @@ package com.example.fable.data.remote
 
 import com.example.fable.data.remote.dto.ShelfSyncItemDto
 import com.example.fable.data.remote.dto.ShelfSyncRequestDto
+import com.example.fable.data.remote.dto.UpdateStoryRequestDto
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -328,6 +329,157 @@ class FableApiServiceTest {
         assertNull(request.url.queryParameter("since"))
         assertEquals("50", request.url.queryParameter("limit"))
         assertEquals("0", request.url.queryParameter("offset"))
+    }
+
+    @Test
+    fun baseUrlProviderRoutesSubsequentRequestsToUpdatedHost() = runTest {
+        var currentBaseUrl = "https://initial.fable.test/api/v1/"
+        val recorder = JsonResponseInterceptor(
+            body = """{"status":"healthy","database":"connected","timestamp_utc":"2026-11-07T12:45:16Z"}"""
+        )
+        val service = FableApiService(
+            baseUrlProvider = { currentBaseUrl },
+            client = OkHttpClient.Builder().addInterceptor(recorder).build()
+        )
+
+        service.fetchHealth()
+        currentBaseUrl = "https://tunnel.trycloudflare.com/api/v1/"
+        service.fetchHealth()
+
+        val hosts = recorder.requests.map { it.url.host }
+        assertEquals(listOf("initial.fable.test", "tunnel.trycloudflare.com"), hosts)
+    }
+
+    @Test
+    fun fetchStandardEbooksStoriesStoryAndChaptersUseExpectedRoutes() = runTest {
+        val recorder = JsonResponseInterceptor(
+            body = """[{"id":"se-1","title":"Pride and Prejudice","sourceProvider":"STANDARD_EBOOKS","providerId":"jane-austen/pride-and-prejudice"}]"""
+        )
+        val service = service(recorder)
+
+        val list = service.fetchStandardEbooksStories(topic = "Romance", search = "Austen")
+        assertEquals("se-1", list.single().id)
+        val listReq = recorder.requests.poll()!!
+        assertEquals("/api/v1/public/standard-ebooks", listReq.url.encodedPath)
+        assertEquals("Romance", listReq.url.queryParameter("topic"))
+        assertEquals("Austen", listReq.url.queryParameter("search"))
+
+        val storyRecorder = JsonResponseInterceptor(
+            body = """{"id":"se-1","title":"Pride and Prejudice","sourceProvider":"STANDARD_EBOOKS","providerId":"jane-austen/pride-and-prejudice"}"""
+        )
+        val storyService = service(storyRecorder)
+        val story = storyService.fetchStandardEbooksStory("jane-austen/pride-and-prejudice")
+        assertEquals("se-1", story.id)
+        val storyReq = storyRecorder.requests.single()
+        assertEquals("/api/v1/public/standard-ebooks/story", storyReq.url.encodedPath)
+        assertEquals("jane-austen/pride-and-prejudice", storyReq.url.queryParameter("book_id"))
+
+        val chaptersRecorder = JsonResponseInterceptor(
+            body = """[{"id":"ch-1","storyId":"se-1","chapterNumber":1,"title":"Chapter I","content":"It is a truth universally acknowledged."}]"""
+        )
+        val chaptersService = service(chaptersRecorder)
+        val chapters = chaptersService.fetchStandardEbooksChapters("jane-austen/pride-and-prejudice")
+        assertEquals(1, chapters.size)
+        val chaptersReq = chaptersRecorder.requests.single()
+        assertEquals("/api/v1/public/standard-ebooks/chapters", chaptersReq.url.encodedPath)
+        assertEquals("jane-austen/pride-and-prejudice", chaptersReq.url.queryParameter("book_id"))
+    }
+
+    @Test
+    fun updateStorySendsPatchWithForbiddenExtraFieldsExcluded() = runTest {
+        val recorder = JsonResponseInterceptor(
+            body = """{"id":"story-42","title":"Updated","genre":"Fantasy","chapter":"Ch 1","synopsis":"New syn","content":"New body","readTimeMinutes":2}"""
+        )
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "jwt-token" }
+        )
+
+        val updated = service.updateStory(
+            storyId = "story-42",
+            request = UpdateStoryRequestDto(
+                title = "Updated",
+                genre = "Fantasy",
+                chapter = "Ch 1",
+                synopsis = "New syn",
+                content = "New body",
+                readTimeMinutes = 2
+            )
+        )
+
+        assertEquals("Updated", updated.title)
+        val request = recorder.requests.single()
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/v1/stories/story-42", request.url.encodedPath)
+        assertEquals("Bearer jwt-token", request.header("Authorization"))
+        val bodyBuffer = Buffer().also { requireNotNull(request.body).writeTo(it) }
+        val payload = json.parseToJsonElement(bodyBuffer.readUtf8()).jsonObject
+        assertEquals(
+            setOf("title", "genre", "chapter", "synopsis", "content", "readTimeMinutes"),
+            payload.keys
+        )
+    }
+
+    @Test
+    fun deleteStoryAndDeleteAccountSendAuthenticatedDeleteRequests() = runTest {
+        val recorder = JsonResponseInterceptor(statusCode = 204, body = "")
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "jwt-token" }
+        )
+
+        service.deleteStory("story-99")
+        service.deleteAccount()
+
+        val deleteStoryReq = recorder.requests.poll()!!
+        assertEquals("DELETE", deleteStoryReq.method)
+        assertEquals("/api/v1/stories/story-99", deleteStoryReq.url.encodedPath)
+        assertEquals("Bearer jwt-token", deleteStoryReq.header("Authorization"))
+
+        val deleteAccountReq = recorder.requests.poll()!!
+        assertEquals("DELETE", deleteAccountReq.method)
+        assertEquals("/api/v1/auth/me", deleteAccountReq.url.encodedPath)
+        assertEquals("Bearer jwt-token", deleteAccountReq.header("Authorization"))
+    }
+
+    @Test
+    fun publicCatalogEndpointsDoNotSendBearerAuthorizationHeader() = runTest {
+        val recorder = JsonResponseInterceptor(body = "[]")
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "secret-production-jwt" }
+        )
+
+        service.fetchStories()
+        service.fetchGutenbergStories()
+        service.fetchStandardEbooksStories()
+        service.fetchMangaStories()
+        service.fetchGenres()
+        service.fetchTopAuthors()
+
+        assertEquals(6, recorder.requests.size)
+        recorder.requests.forEach { req ->
+            assertNull("Public route ${req.url.encodedPath} must not send Authorization", req.header("Authorization"))
+        }
+    }
+
+    @Test
+    fun fetchCurrentUserSendsBearerAuthorizationHeader() = runTest {
+        val recorder = JsonResponseInterceptor(
+            body = """{"id":"u1","email":"a@b.com","name":"Reader","handle":"reader","bio":""}"""
+        )
+        val service = FableApiService(
+            baseUrl = "https://fable.test/api/v1/",
+            client = OkHttpClient.Builder().addInterceptor(recorder).build(),
+            accessTokenProvider = { "secret-production-jwt" }
+        )
+
+        service.fetchCurrentUser()
+
+        assertEquals("Bearer secret-production-jwt", recorder.requests.single().header("Authorization"))
     }
 
     private fun service(interceptor: JsonResponseInterceptor) = FableApiService(

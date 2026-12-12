@@ -41,8 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,9 +53,6 @@ import com.example.fable.ui.components.EmptyState
 import com.example.fable.ui.components.SectionTitle
 import com.example.fable.ui.components.StoryCover
 import com.example.fable.ui.components.StoryRow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun LibraryScreen(
@@ -72,10 +67,6 @@ fun LibraryScreen(
     onStorySelected: (Story) -> Unit = {},
     onToggleBookmark: (Story) -> Unit = {}
 ) {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.US
-    val todayLabel = remember(locale) {
-        SimpleDateFormat("EEEE, MMM d", locale).format(Date()).uppercase(locale)
-    }
     var selectedGenre by rememberSaveable { mutableStateOf("All") }
     val filteredStories = remember(stories, selectedGenre) {
         if (selectedGenre == "All") stories else stories.filter { it.genre.equals(selectedGenre, true) }
@@ -98,44 +89,18 @@ fun LibraryScreen(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "DISCOVER",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF16A34A).copy(alpha = 0.14f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF16A34A))
-                                )
-                                Text(
-                                    "Live Cloud",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF16A34A)
-                                )
-                            }
-                        }
-                    }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "Library",
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Black
+                        style = MaterialTheme.typography.displaySmall
                     )
+                    if (errorMessage != null && stories.isNotEmpty()) {
+                        Text(
+                            "Showing offline cache",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Surface(
                     onClick = onRefresh,
@@ -144,11 +109,11 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.Refresh,
                             contentDescription = "Refresh catalog",
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -157,9 +122,9 @@ fun LibraryScreen(
                     onClick = onAccount,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.PersonOutline,
                             contentDescription = "Account",
@@ -184,8 +149,8 @@ fun LibraryScreen(
                             "All",
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
                 }
@@ -200,8 +165,8 @@ fun LibraryScreen(
                             genre.name,
                             fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
                     }
                 }
@@ -300,12 +265,12 @@ private fun FeaturedStory(story: Story, onClick: () -> Unit, onBookmark: () -> U
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.50f)
                     ) {
-                        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (story.isBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
                                 contentDescription = if (story.isBookmarked) "Remove bookmark" else "Save story",
                                 tint = if (story.isBookmarked) MaterialTheme.colorScheme.primary else Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

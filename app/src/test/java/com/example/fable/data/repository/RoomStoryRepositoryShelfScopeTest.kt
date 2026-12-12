@@ -98,10 +98,26 @@ class RoomStoryRepositoryShelfScopeTest {
         override suspend fun getStories(storyIds: List<String>): List<StoryEntity> =
             storyIds.mapNotNull(stories.value::get)
 
+        override suspend fun countStories(): Int = stories.value.size
+
+        override suspend fun countChapters(): Int = chapters.value.values.sumOf { it.size }
+
         override suspend fun upsertStories(stories: List<StoryEntity>) {
             this.stories.value = this.stories.value.toMutableMap().apply {
                 stories.forEach { put(it.id, it) }
             }
+        }
+
+        override suspend fun deleteStory(storyId: String) {
+            this.stories.value = this.stories.value.toMutableMap().apply { remove(storyId) }
+        }
+
+        override suspend fun deleteShelfStatesForStory(storyId: String) {
+            this.shelves.value = this.shelves.value.filterKeys { it.second != storyId }
+        }
+
+        override suspend fun deleteShelfStatesForOwner(ownerId: String) {
+            this.shelves.value = this.shelves.value.filterKeys { it.first != ownerId }
         }
 
         override fun observeShelfStates(ownerId: String): Flow<List<ShelfStateEntity>> =

@@ -1,7 +1,7 @@
 # ADR 004: WorkManager for Background Chapter Downloads
 
 ## Status
-Accepted
+Deferred (Superseded by ADR 009 — on-demand chapter hydration and Room caching replace batch WorkManager downloads)
 
 ## Context
 Batch downloading serialized chapters (e.g., downloading the next 50 chapters of a novel) requires network fetching, HTML parsing, content sanitization, and disk I/O. If managed via ephemeral `viewModelScope` coroutines, downloads terminate immediately when the user leaves the screen or when Android reclaims memory in low-RAM conditions.

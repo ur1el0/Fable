@@ -2,70 +2,44 @@
 trigger: always_on
 ---
 
-# Reader Engine & Source Extraction Guidelines
+# Reader Engine & Low-RAM Rendering Guidelines
 
-These rules govern the implementation of web scraping extractors, HTML sanitization, and the Compose text rendering engine in Fable.
+These rules govern Compose text rendering, lazy pagination, manga panels, native audio narration, and reading progress persistence in Fable Android per ADR 009 and ADR 010.
 
----
-
-### 1. Modular Source Extractor Contract
-- **Rule**: Every content scraper must implement the unified `Source` interface.
-- **Practice**:
-  - Never write ad-hoc network scraping logic inside UI components, ViewModels, or general repositories.
-  - Implement the contract:
-    ```kotlin
-    interface Source {
-        val id: String
-        val name: String
-        val baseUrl: String
-        suspend fun searchBooks(query: String, page: Int): List<Book>
-        suspend fun getPopularBooks(page: Int): List<Book>
-        suspend fun getChapterList(bookUrl: String): List<Chapter>
-        suspend fun getChapterContent(chapterUrl: String): String
-    }
-    ```
-  - Isolate site-specific CSS selectors inside the respective source implementation.
+*(Note: Client-side HTML scraping and Jsoup sanitization are deferred per ADR 009; the shared FastAPI backend supplies sanitized story/chapter payloads.)*
 
 ---
 
-### 2. Mandatory Jsoup Content Sanitization
-- **Rule**: All scraped HTML must pass through a strict sanitization filter before disk storage or UI rendering.
+### 1. Lazy Rendering & Memory Bounds
+- **Rule**: Never render unbounded chapters or manga image lists eagerly inside a non-lazy `Column` or `forEach` loop.
 - **Practice**:
-  - Use Jsoup `Cleaner` with a strict `Safelist`:
-    ```kotlin
-    fun sanitizeHtml(rawHtml: String): String {
-        val safelist = Safelist.relaxed()
-            .removeTags("script", "style", "iframe", "embed", "object", "form")
-            .removeAttributes(":all", "onclick", "onload", "onerror", "style")
-        return Jsoup.clean(rawHtml, safelist)
-    }
-    ```
-  - Never inject raw, unsanitized external HTML into Android WebViews or custom text layouts.
+  - Split long prose chapters by paragraph inside `LazyColumn` so Compose recycles off-screen text blocks.
+  - Render manga panels strictly one panel per item in `LazyColumn` (Webtoon) or `HorizontalPager` (Paged LTR / RTL).
+  - Never use `Modifier.blur()` on reader overlays or glass surfaces (`minSdk = 24`, expensive on low-end GPUs).
 
 ---
 
-### 3. Memory-Conscious DOM Traversal
-- **Rule**: Never retain Jsoup `Document` or `Element` instances in long-lived memory or ViewModels.
+### 2. Reader Layout & Progress Persistence
+- **Rule**: Reading progress must be calculated and saved off the main thread without disk thrashing.
 - **Practice**:
-  - Parse the DOM inside a local coroutine scope on `Dispatchers.IO`.
-  - Extract the required text, clean paragraphs, or structured chapter models immediately, and allow the heavy DOM tree to be garbage collected.
+  - In **Paging Mode**, track `currentPage` and `totalPages`, packing pages deterministically via `ReaderPagePacker`.
+  - In **Continuous Scroll Mode**, track `firstVisibleItemIndex` and scroll offset, debouncing Room writes (`>= 500ms`–`900ms`).
+  - Restore exact chapter and scroll/page position when reopening a cached story offline.
 
 ---
 
-### 4. Reader Layout & Progress Persistence
-- **Rule**: Reading progress must be accurately calculated and saved without locking the UI thread.
+### 3. Native Audio Narration (`TextToSpeech`)
+- **Rule**: Avoid third-party TTS/player bloat and prevent memory or audio-focus leaks.
 - **Practice**:
-  - In **Paging Mode**, track `currentPageIndex` and `totalPages`.
-  - In **Continuous Scroll Mode**, track `firstVisibleItemIndex` and `firstVisibleItemScrollOffset`.
-  - Debounce progress saves to the Room database (minimum 500ms debounce) to avoid disk thrashing during active rapid scrolling.
-  - Automatically restore exact scroll position when opening a chapter.
+  - Lazy-initialize `android.speech.tts.TextToSpeech` only when the user starts playback, and always call `stop()` + `shutdown()` when leaving the reader or stopping narration.
+  - Chunk chapter text by sentence below `TextToSpeech.getMaxSpeechInputLength()`.
+  - Request `AudioManager` transient/playback focus with ducking and wire `MediaSession` transport controls without extra dependencies.
 
 ---
 
-### 5. Ethical Scraping & Network Hygiene
-- **Rule**: Respect source web servers and prevent IP blocks.
+### 4. Ergonomics & Accessibility
+- **Rule**: Preserve comfortable reading controls across all screen sizes and `minSdk = 24+` devices.
 - **Practice**:
-  - Set realistic desktop/mobile User-Agent headers on all OkHttp requests.
-  - Enforce a minimum delay (500ms) between consecutive chapter extraction requests.
-  - Handle HTTP 429 (Too Many Requests) and HTTP 503 gracefully by returning structured domain error results.
-
+  - Support dynamic font scaling (`80%–150%`), font styles (`Serif`, `Sans`, `Rounded`, `Mono`), line spacing, and 6 themes (`White`, `Paper`, `Sepia`, `Charcoal`, `Midnight`, `OLED`).
+  - Restore `WindowManager.LayoutParams.screenBrightness` to `BRIGHTNESS_OVERRIDE_NONE` when leaving the reader.
+  - Maintain `>= 48.dp` touch targets on reader controls.

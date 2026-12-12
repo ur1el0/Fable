@@ -1,6 +1,9 @@
 package com.example.fable.ui.screens.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,29 +24,34 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.example.fable.domain.model.Chapter
-import com.example.fable.domain.model.ContentFormat
 import com.example.fable.domain.model.ReaderPreferences
 import com.example.fable.domain.model.Story
+import com.example.fable.domain.model.StoryAnnotation
+import com.example.fable.domain.reading.ReaderPassageMatcher
 import com.example.fable.domain.reading.ReaderProgressMapper
 import com.example.fable.ui.theme.ReaderPalette
 import com.example.fable.ui.theme.scaledFontSize
 import com.example.fable.ui.theme.scaledLineHeight
 import com.example.fable.ui.theme.toFontFamily
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @OptIn(FlowPreview::class)
@@ -54,17 +63,24 @@ fun ContinuousChapterList(
     chapterTotal: Int,
     readerPreferences: ReaderPreferences,
     palette: ReaderPalette,
-    listState: LazyListState = rememberLazyListState(),
     onSaveProgress: (Int, Int) -> Unit,
     onEnsureChapterLoaded: (Int) -> Unit,
     onActiveChapterChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    highlightedChapterNumber: Int? = null,
+    highlightedCharRange: IntRange? = null,
+    annotations: List<StoryAnnotation> = emptyList(),
+    onToggleChrome: () -> Unit = {},
+    onParagraphLongPress: (chapterNumber: Int, paragraphIndex: Int, paragraphText: String) -> Unit = { _, _, _ -> }
 ) {
     val orderedChapters = remember(chapters) { chapters.sortedBy(Chapter::chapterNumber) }
     val latestChapters = rememberUpdatedState(orderedChapters)
     val latestOnSaveProgress = rememberUpdatedState(onSaveProgress)
     val latestOnEnsureChapterLoaded = rememberUpdatedState(onEnsureChapterLoaded)
     val latestOnActiveChapterChanged = rememberUpdatedState(onActiveChapterChanged)
+    val latestOnToggleChrome = rememberUpdatedState(onToggleChrome)
+    val latestOnParagraphLongPress = rememberUpdatedState(onParagraphLongPress)
     val initialChapterProgress = remember(story.id, selectedChapterNumber, chapterTotal) {
         if (story.lastReadChapterNumber != null && story.lastReadChapterNumber != selectedChapterNumber) {
             0
@@ -152,7 +168,13 @@ fun ContinuousChapterList(
                     chapterNumber = selectedChapterNumber,
                     content = story.content,
                     readerPreferences = readerPreferences,
-                    palette = palette
+                    palette = palette,
+                    highlightedCharRange = if (highlightedChapterNumber == selectedChapterNumber) highlightedCharRange else null,
+                    chapterAnnotations = annotations.filter { it.chapterNumber == selectedChapterNumber },
+                    onToggleChrome = { latestOnToggleChrome.value() },
+                    onParagraphLongPress = { paraIndex, paraText ->
+                        latestOnParagraphLongPress.value(selectedChapterNumber, paraIndex, paraText)
+                    }
                 )
             }
         }
@@ -170,7 +192,13 @@ fun ContinuousChapterList(
                 chapterNumber = chapter.chapterNumber,
                 content = content,
                 readerPreferences = readerPreferences,
-                palette = palette
+                palette = palette,
+                highlightedCharRange = if (highlightedChapterNumber == chapter.chapterNumber) highlightedCharRange else null,
+                chapterAnnotations = annotations.filter { it.chapterNumber == chapter.chapterNumber },
+                onToggleChrome = { latestOnToggleChrome.value() },
+                onParagraphLongPress = { paraIndex, paraText ->
+                    latestOnParagraphLongPress.value(chapter.chapterNumber, paraIndex, paraText)
+                }
             )
         }
     }
@@ -183,9 +211,19 @@ private fun ChapterContent(
     chapterNumber: Int,
     content: String,
     readerPreferences: ReaderPreferences,
-    palette: ReaderPalette
+    palette: ReaderPalette,
+    highlightedCharRange: IntRange?,
+    chapterAnnotations: List<StoryAnnotation>,
+    onToggleChrome: () -> Unit,
+    onParagraphLongPress: (paragraphIndex: Int, paragraphText: String) -> Unit
 ) {
     val fontFamily = readerPreferences.font.toFontFamily()
+    val normalizedContent = remember(content) { content.replace("\r\n", "\n").replace('\r', '\n') }
+    val paragraphEntries = remember(normalizedContent) {
+        buildParagraphEntries(normalizedContent)
+    }
+    val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -199,26 +237,51 @@ private fun ChapterContent(
             lineHeight = readerPreferences.scaledLineHeight(34f, 28f).sp,
             color = palette.foreground
         )
-        if (story.contentFormat == ContentFormat.MANGA && chapter?.pageUrls?.isNotEmpty() == true) {
-            chapter.pageUrls.forEachIndexed { index, pageUrl ->
-                AsyncImage(
-                    model = pageUrl,
-                    contentDescription = "Page ${index + 1}",
-                    contentScale = ContentScale.Fit,
+        if (paragraphEntries.isNotEmpty()) {
+            paragraphEntries.forEachIndexed { paraIndex, entry ->
+                val matchingAnnotation = chapterAnnotations.firstOrNull { it.paragraphIndex == paraIndex }
+                val localSpokenRange = if (highlightedCharRange != null) {
+                    val overlapStart = max(highlightedCharRange.first, entry.contentRange.first)
+                    val overlapEnd = min(highlightedCharRange.last, entry.contentRange.last)
+                    if (overlapStart <= overlapEnd) {
+                        (overlapStart - entry.contentRange.first)..(overlapEnd - entry.contentRange.first)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+                val displayBody = remember(entry.text, localSpokenRange, highlightColor) {
+                    highlightSpokenText(entry.text, localSpokenRange, highlightColor)
+                }
+                val paragraphBg = matchingAnnotation?.let {
+                    Color(it.color.argb).copy(alpha = 0.14f)
+                } ?: Color.Transparent
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(460.dp)
-                        .clip(MaterialTheme.shapes.small)
-                )
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(paragraphBg)
+                        .pointerInput(chapterNumber, paraIndex, entry.text) {
+                            detectTapGestures(
+                                onTap = { onToggleChrome() },
+                                onLongPress = { onParagraphLongPress(paraIndex, entry.text) }
+                            )
+                        }
+                        .padding(
+                            horizontal = if (matchingAnnotation != null) 8.dp else 0.dp,
+                            vertical = if (matchingAnnotation != null) 4.dp else 0.dp
+                        )
+                ) {
+                    Text(
+                        text = displayBody,
+                        fontFamily = fontFamily,
+                        fontSize = readerPreferences.scaledFontSize(18f).sp,
+                        lineHeight = readerPreferences.scaledLineHeight(31f, 18f).sp,
+                        color = palette.foreground
+                    )
+                }
             }
-        } else if (content.isNotBlank()) {
-            Text(
-                content,
-                fontFamily = fontFamily,
-                fontSize = readerPreferences.scaledFontSize(18f).sp,
-                lineHeight = readerPreferences.scaledLineHeight(31f, 18f).sp,
-                color = palette.foreground
-            )
         } else {
             Text(
                 "This chapter is not available offline yet.",
@@ -229,6 +292,41 @@ private fun ChapterContent(
             )
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+private data class ParagraphEntry(
+    val text: String,
+    val contentRange: IntRange
+)
+
+private fun buildParagraphEntries(normalizedContent: String): List<ParagraphEntry> {
+    val paragraphs = ReaderPassageMatcher.paragraphs(normalizedContent)
+    if (paragraphs.isEmpty()) return emptyList()
+    var cursor = 0
+    return paragraphs.map { para ->
+        val idx = normalizedContent.indexOf(para, cursor).takeIf { it >= 0 } ?: cursor
+        val range = idx until (idx + para.length)
+        cursor = (idx + para.length).coerceAtMost(normalizedContent.length)
+        ParagraphEntry(para, range)
+    }
+}
+
+internal fun highlightSpokenText(
+    text: String,
+    range: IntRange?,
+    highlightColor: Color
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (range == null || text.isEmpty()) return@buildAnnotatedString
+    val start = range.first.coerceIn(0, text.length)
+    val endExclusive = (range.last + 1).coerceIn(start, text.length)
+    if (endExclusive > start) {
+        addStyle(
+            style = SpanStyle(background = highlightColor),
+            start = start,
+            end = endExclusive
+        )
     }
 }
 
