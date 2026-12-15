@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fable.FableApplication
 import com.example.fable.domain.model.AvatarGlyph
 import com.example.fable.domain.model.ContentFormat
+import com.example.fable.domain.model.FableDeepLink
 import com.example.fable.domain.model.GenreCategory
 import com.example.fable.domain.model.SourceProvider
 import com.example.fable.domain.model.Writer
@@ -95,7 +96,11 @@ private val tabs = listOf(
 )
 
 @Composable
-fun FableApp(modifier: Modifier = Modifier) {
+fun FableApp(
+    modifier: Modifier = Modifier,
+    deepLinkUri: String? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
     val application = LocalContext.current.applicationContext as FableApplication
     val viewModel: FableViewModel = viewModel(
         factory = FableViewModel.Factory(
@@ -174,6 +179,28 @@ fun FableApp(modifier: Modifier = Modifier) {
     LaunchedEffect(state.lastPublishedStory?.id) {
         if (state.lastPublishedStory != null) {
             accountViewModel.refreshPublishedStories()
+        }
+    }
+
+    LaunchedEffect(deepLinkUri) {
+        val parsed = FableDeepLink.parse(deepLinkUri)
+        if (parsed != null) {
+            accountOpen = false
+            settingsOpen = false
+            selectedGenre = null
+            when (parsed) {
+                is FableDeepLink.Story -> {
+                    selectedWriter = null
+                    viewModel.openStoryById(parsed.storyId)
+                }
+                is FableDeepLink.AuthorProfile -> {
+                    val matchedWriter = state.writers.firstOrNull {
+                        it.name.equals(parsed.handle, ignoreCase = true)
+                    } ?: Writer(id = parsed.handle, name = parsed.handle)
+                    selectedWriter = matchedWriter
+                }
+            }
+            onConsumeDeepLink()
         }
     }
 
@@ -301,6 +328,7 @@ fun FableApp(modifier: Modifier = Modifier) {
                 AppDestination.Account -> AccountScreen(
                     modifier = Modifier.padding(innerPadding),
                     state = accountState,
+                    activeApiBaseUrl = settingsState.activeServerUrl,
                     avatarGlyph = avatarGlyph,
                     onSelectAvatarGlyph = { glyph ->
                         avatarGlyph = glyph
