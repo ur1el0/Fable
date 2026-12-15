@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,15 +53,20 @@ fun SectionTitle(
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         if (actionLabel != null && onAction != null) {
-            Text(
-                text = actionLabel,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
@@ -75,9 +82,12 @@ fun StoryCover(
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (!story.coverImageUrl.isNullOrBlank()) {
+        val safeCoverUrl = story.coverImageUrl
+            ?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        if (safeCoverUrl != null) {
             AsyncImage(
-                model = story.coverImageUrl,
+                model = safeCoverUrl,
                 contentDescription = "Cover for ${story.title}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize()
